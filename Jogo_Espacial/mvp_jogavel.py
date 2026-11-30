@@ -1,7 +1,3 @@
-#randomização
-#Xn+1 = (aXn + c) mod mod (segundo a wikipedia)
-#foi de uma monstruosidade de 70 linhas pra uma beleza de 12 quando descobri o mundo magico do id()
-
 import time
 from threading import Thread
 
@@ -16,6 +12,9 @@ f = {}
 def setflag(flag, valor): #seta as flags do jogo
     f[flag] = valor
 
+#randomização
+#Xn+1 = (aXn + c) mod mod (segundo a wikipedia)
+#foi de uma monstruosidade de 70 linhas pra uma beleza de 12 quando descobri o mundo magico do id()
 def lcg(Xn, a, c, m, n): 
     resultados = []
     for _ in range(n):
@@ -59,11 +58,12 @@ setflag('gamewin', False)
 setflag('hp', 80) #valores provisórios do MVP
 setflag('escudo', 20)
 setflag('escudomax', 20)
-setflag('rods', 1)
-#setflag('acoes', 3)
+setflag('ciclos', 1)
+setflag('reforços', 0)
 setflag('desvio', False)
 setflag('mensagem', 'Escolha uma ação.')
 setflag('mensagem_inimigos', '')
+setflag('mensagem_reforços', '')
 setflag('modoativo', 1)
 setflag('velreal', 7)
 setflag('posmapa', 0)
@@ -73,6 +73,9 @@ setflag('danofront', 0)
 setflag('danotorp', 0)
 setflag('gamestart', True)
 setflag('inv_vis', False)
+setflag('decay', 0)
+setflag('freeref', 0)
+setflag('temporeforços', 0)
 
 #modo de energia: escudo, velocidade, dano frontal, dano torpedo, redução de dano
 MODOS = {
@@ -151,30 +154,6 @@ def hitnave(intensidade):
     f['hp'] -= dano
     return f'Casco recebeu {dano} de dano'
 
-#end of round
-def eor():
-    hp, escudo = f['hp'], f['escudo']
-    for inimigo in inimigos.values():
-        hitnave(inimigo['tipo'][0])
-        if f['hp'] == 0:
-            setflag('gameon', False)
-            break
-    msg = f"R{f['rods']}: inimigos causaram {hp-f['hp']} no casco e {escudo-f['escudo']} no escudo."
-    if f['hp'] > 0:
-        if f['escudo'] > 0:
-            setflag('escudo', f['escudomax']) #só regenera se não foi destruído
-            msg += ' Escudo regenerado.'
-        avançar_nave(f['velreal'])
-        avançar_inimigos()
-        if f['posmapa'] == 99:
-            setflag('gamewin', True)
-            setflag('gameon', False)
-        else:
-            setflag('rods', f['rods']+1)
-            #setflag('acoes', 3)
-    setflag('desvio', False)
-    setflag('mensagem_inimigos', msg)
-
 #ações players
 def desviar():
     if not f['gameon']: return False #or f['acoes'] <= 0
@@ -182,7 +161,7 @@ def desviar():
         setflag('mensagem', 'Desvio já ativo nesta rodada.')
         return False
     setflag('desvio', True)
-    setflag('mensagem', 'Desvio ativo: dano inimigo reduzido pela metade nesta rodada.')
+    setflag('mensagem', 'Desvio ativo: dano inimigo reduzido por 1/3 nesta rodada.')
     #consumir_acao()
     return True
 
@@ -191,6 +170,9 @@ def atirar(tipo, alvo): #or f['acoes'] <= 0
     if not f['gameon'] or alvo not in inimigos: return False
     inimigo = inimigos[alvo]
     if tipo not in danos: return False
+    #timer
+    setflag('mensagem', "Mirando...")
+    timer()
     escudo = inimigo['escudo'] > 0
     bonus = f['danofront'] if tipo == 'normal' else f['danotorp']
     dano = max(1, danos[tipo][0 if escudo else 1] + bonus + 4*inimigo['marcado']) #mínimo de 1
@@ -281,7 +263,7 @@ def status_nave():
     return ["STATUS DA NAVE",
         f"Casco: {f['hp']}/80",
         (f"Escudo: {f['escudo']}/{f['escudomax']}", 0, f['escudomax']-escudo*2),
-        f"Rodada: {f['rods']}",
+        f"Rodada: {f['ciclos']}",
         (f"Desvio: {'Ativo' if f['desvio'] else 'Inativo'}", 'verde' if f['desvio'] else 0),
         (f"Energia: {nomes_modos[f['modoativo']]}", 'ciano'),
         (f"Velocidade: {f['velreal']}", 0, f['velreal']-(7+vel)),
@@ -319,12 +301,14 @@ def mostrar_inimigos(stdscr, items):
         stdscr.addstr(2+i, w, "│ " + text.ljust(largura-2) + " │", atributo)
     stdscr.addstr(2+len(linhas), w, "└" + "─"*largura + "┘")
 
+
 menu_inputs = [f"SETAS: Mover | ENTER: Selecionar | ESC: Voltar | DEL/F12: Sair | M: Mapa | I: Invetário"]
 def mostrar_inputs(stdscr, items):
     y, x = stdscr.getmaxyx()
     stdscr.addstr(y-5, 1, items[0][:x-2])
     stdscr.addstr(y-7, 1, f['mensagem'][:x-2], cor('ciano'))
     stdscr.addstr(y-6, 1, f['mensagem_inimigos'][:x-2], cor('amarelo'))
+    stdscr.addstr(y-8, 1, f['mensagem_reforços'], cor_reforços())
 
 def mostrar_mapa(stdscr, items):
     h, w = stdscr.getmaxyx()
@@ -346,6 +330,11 @@ def mostrar_mapa(stdscr, items):
 def cor(text):
     cores = {"P": 1, "I": 2,"X": 3,"D": 4,"VERMELHO": 2,"VERDE": 4,"AMARELO": 5,"CIANO": 6}
     return curses.color_pair(text if isinstance(text, int) else cores.get(str(text).upper(), 0))
+
+def cor_reforços():
+    if f['temporeforços'] == 1: return cor('vermelho')
+    if f['temporeforços'] < 3: return cor('amarelo')
+    if f['temporeforços'] >=3: return cor('verde')
 
 def mostrar_inventario(stdscr, items):
     h, w = stdscr.getmaxyx()
@@ -470,18 +459,88 @@ MENU = [opt("Desviar", action=lambda s: desviar()),
         opt("Divergir Para Torretas", action=lambda s: energia(4)),
         opt("Voltar", action=lambda s: BACK)])]
 
+def reforços():
+        ciclos = f['ciclos']
+        ra = 16* f['ciclos']//12
+        odd_reforços = max(255 - ciclos - ra, 1)
+        if f['temporeforços']: return f['reforços']
+        setflag('reforços', 0)
+        rb = 0
+        for tentativas in range(1, ciclos):
+            rc = rand()%max(odd_reforços - rb//3, 1)
+            qtd = 2 + tentativas
+            if rc > rb + ra//16: 
+                continue
+            setflag('reforços', min(f['reforços'] + 1, 9))
+            setflag('temporeforços', max((rand()%qtd) - f['ciclos']%f['reforços'] - ra - rb, 1))
+            rb += 1
+        setflag('mensagem_reforços', f'{f['reforços']} reforços chegando em {f['temporeforços']} rodadas!')
+        while f['reforços'] + len(inimigos) >= 20:
+            if f['reforços'] >1: setflag('reforços', f['reforços'] -1)
+            elif f['reforços'] ==0: setflag('reforços', 0)
+        return f['reforços']
+
+def eor(): #end of round
+    hp, escudo = f['hp'], f['escudo']
+    for inimigo in inimigos.values():
+        hitnave(inimigo['tipo'][0])
+        if f['hp'] == 0:
+            setflag('gameon', False)
+            break
+    msg = f"R{f['ciclos']}: inimigos causaram {hp-f['hp']} no casco e {escudo-f['escudo']} no escudo."
+    if f['hp'] > 0:
+        if f['escudo'] > 0:
+            setflag('escudo', f['escudomax']) #só regenera se não foi destruído
+            msg += ' Escudo regenerado.'
+        avançar_nave(f['velreal'])
+        avançar_inimigos()
+        if f['posmapa'] == 99:
+            setflag('gamewin', True)
+            setflag('gameon', False)
+        else:
+            setflag('ciclos', f['ciclos']+1)
+            #setflag('acoes', 3)
+    setflag('desvio', False)
+    setflag('mensagem_inimigos', msg)
+
+    setflag('ciclos', f['ciclos']+1) #tirar depois
+
+    #reforços
+    
+    if len(inimigos) < 18: reforços()
+
+    def tipo_reforço():
+        t = max(f['ciclos']//50, 5)
+        if not (rand() % ((f['ciclos']%(6 - t))+1)): return "pesado"
+        elif not (rand() % ((f['ciclos']%(7 -t))+1)): return "medio"
+        return "leve"
+
+    if not f['temporeforços']: setflag('mensagem_reforços', ' ')
+    elif f['temporeforços']: 
+        setflag('temporeforços', f['temporeforços'] - 1)
+        if f['temporeforços'] == 0:
+            for qtdref in range(0, f['reforços']): 
+                if len(inimigos) < 20: criarinimigo(tipo_reforço())
+            refmsg = "Os reforços estão aqui!"
+        elif f['temporeforços']:
+            refmsg = f'{f['reforços']} reforços chegando em {f['temporeforços']} rodadas!'
+        setflag('mensagem_reforços', refmsg)
 
 def increment(stdscr):
     global time_elapsed
-    #h,w = stdscr.getmaxyx()
+    tciclo = 20
     last_time = 0
+    def cycledecay():
+        n = f['ciclos']//100
+        if f['ciclos']%4+n == 0: f['decay'] = f['decay'] + n
+        return f['decay']
     while f['gameon']:
         time_elapsed += 1
-        timer(100)
+        timer(1)
         #if f['gamewin']: break
         #stdscr.addstr(h-15, w//2, str(time_elapsed))
         #stdscr.refresh()
-        if time_elapsed - last_time and not f['gamestart'] >= 6000:
+        if not f['gamestart'] and time_elapsed - last_time >= max(tciclo - cycledecay(), 10):
             eor()
             last_time = time_elapsed
 setflag('hp', 999999)
@@ -514,7 +573,7 @@ def main(stdscr):
         stdscr.refresh()
         stdscr.getch()
         pagina += 1
-        if pagina > 3: f['gamestart'] = False
+        if pagina > 3: setflag('gamestart', False)
     stdscr.timeout(20)
     try: 
         run_menu(stdscr, MENU, layout="horizontal", draw_extras=draw_extras_energia)
