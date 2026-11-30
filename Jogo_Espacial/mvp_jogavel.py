@@ -76,6 +76,7 @@ setflag('inv_vis', False)
 setflag('decay', 0)
 setflag('freeref', 0)
 setflag('temporeforços', 0)
+setflag('last_time', 0)
 
 #modo de energia: escudo, velocidade, dano frontal, dano torpedo, redução de dano
 MODOS = {
@@ -167,12 +168,14 @@ def desviar():
 
 danos = {'normal': (8,16), 'torpedo': (24,5)} #escudo, casco
 def atirar(tipo, alvo): #or f['acoes'] <= 0
+    global tciclo
+    t = tciclo - cycledecay()
     if not f['gameon'] or alvo not in inimigos: return False
     inimigo = inimigos[alvo]
     if tipo not in danos: return False
     #timer
     setflag('mensagem', "Mirando...")
-    timer()
+    timer(t//12)
     escudo = inimigo['escudo'] > 0
     bonus = f['danofront'] if tipo == 'normal' else f['danotorp']
     dano = max(1, danos[tipo][0 if escudo else 1] + bonus + 4*inimigo['marcado']) #mínimo de 1
@@ -309,6 +312,19 @@ def mostrar_inputs(stdscr, items):
     stdscr.addstr(y-7, 1, f['mensagem'][:x-2], cor('ciano'))
     stdscr.addstr(y-6, 1, f['mensagem_inimigos'][:x-2], cor('amarelo'))
     stdscr.addstr(y-8, 1, f['mensagem_reforços'], cor_reforços())
+    stdscr.addstr(y-4, 1, barra_timer(), cor_timer())
+
+def barra_timer():
+    global time_elapsed
+    blocks = 64 - (time_elapsed - f['last_time'])//4
+    setflag('blocks', blocks)
+    return "*"*blocks
+
+def cor_timer():
+    if f['blocks'] > 40: return cor('ciano')
+    elif f['blocks'] > 32: return cor('verde')
+    elif f['blocks'] > 16: return cor('amarelo')
+    else: return cor('vermelho')
 
 def mostrar_mapa(stdscr, items):
     h, w = stdscr.getmaxyx()
@@ -503,8 +519,6 @@ def eor(): #end of round
     setflag('desvio', False)
     setflag('mensagem_inimigos', msg)
 
-    setflag('ciclos', f['ciclos']+1) #tirar depois
-
     #reforços
     
     if len(inimigos) < 18: reforços()
@@ -528,7 +542,7 @@ def eor(): #end of round
 
 def increment(stdscr):
     global time_elapsed
-    tciclo = 20
+    tciclo = 255
     last_time = 0
     def cycledecay():
         n = f['ciclos']//100
@@ -543,6 +557,7 @@ def increment(stdscr):
         if not f['gamestart'] and time_elapsed - last_time >= max(tciclo - cycledecay(), 10):
             eor()
             last_time = time_elapsed
+            setflag('last_time', last_time)
 setflag('hp', 999999)
 
 #entry point
