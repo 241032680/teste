@@ -64,6 +64,7 @@ setflag('desvio', False)
 setflag('mensagem', 'Escolha uma ação.')
 setflag('mensagem_inimigos', '')
 setflag('mensagem_reforços', '')
+setflag('mensagem_overclock', '')
 setflag('modoativo', 1)
 setflag('velreal', 7)
 setflag('posmapa', 0)
@@ -77,6 +78,10 @@ setflag('decay', 0)
 setflag('freeref', 0)
 setflag('temporeforços', 0)
 setflag('last_time', 0)
+setflag('overclock', 0)
+setflag('riscoverclock', 0)
+setflag('escudomax_old', 0)
+setflag('status_overclock', 0)
 
 #modo de energia: escudo, velocidade, dano frontal, dano torpedo, redução de dano
 MODOS = {
@@ -166,16 +171,22 @@ def desviar():
     #consumir_acao()
     return True
 
+def mira(stdscr, tempo):
+    pass
+
+
 danos = {'normal': (8,16), 'torpedo': (24,5)} #escudo, casco
 def atirar(tipo, alvo): #or f['acoes'] <= 0
-    global tciclo
-    t = tciclo - cycledecay()
     if not f['gameon'] or alvo not in inimigos: return False
     inimigo = inimigos[alvo]
     if tipo not in danos: return False
     #timer
+    tempo = 255
+    t = tempo - f['ciclos']//3
     setflag('mensagem', "Mirando...")
+    lambda s: draw_extras(stdscr)
     timer(t//12)
+    #--
     escudo = inimigo['escudo'] > 0
     bonus = f['danofront'] if tipo == 'normal' else f['danotorp']
     dano = max(1, danos[tipo][0 if escudo else 1] + bonus + 4*inimigo['marcado']) #mínimo de 1
@@ -209,6 +220,38 @@ def energia(modo_energia): #or f['acoes'] <= 0
     setflag('mensagem', f"Distribuição de energia: {nomes_modos[modo_energia]}.")
     #consumir_acao()
     return True
+
+
+def flip():
+    if not f['escudomax']:
+        return False
+    setflag('overclock', not f['overclock'])
+    if not f['overclock']:
+        setflag('riscoverclock', 0)
+        setflag('mensagem_overclock', '')
+    return True
+
+def atualizaroverclock():
+    if not f['overclock'] or not f['escudomax']: return False
+    setflag('riscoverclock', f['riscoverclock'] + 1)
+    if rand() % 6 < min(f['riscoverclock'], 6):
+        setflag('escudomax_antigo', f['escudomax'])
+        setflag('escudomax', 0)
+        setflag('overclock', False)
+        setflag('riscoverclock', 0)
+        return True
+    if f['riscoverclock'] == 1: setflag('mensagem_overclock', "Manter o overclock ligado por muito tempo pode fritar seu gerador!")
+    if f['riscoverclock'] in (2, 3): setflag('mensagem_overclock', "Gerador superaquecendo!")
+    atributo = cor('vermelho') | (curses.A_BOLD)
+    if f['riscoverclock'] > 3: setflag('mensagem_overclock', 'O gerador está praticamente incadencente! Ele vai estourar!')
+    return False
+
+def consertar(avaria):
+    setflag('mensagem', f"Consertando {avaria}")
+    if avaria == "overclock":
+        timer(100)
+        setflag('escudomax', f['escudomax_antigo'])
+        setflag('status_overclock', 0)
 
 #inventario
 inv = {}
@@ -266,14 +309,15 @@ def status_nave():
     return ["STATUS DA NAVE",
         f"Casco: {f['hp']}/80",
         (f"Escudo: {f['escudo']}/{f['escudomax']}", 0, f['escudomax']-escudo*2),
+        f"Overclock: {'Ligado' if f['overclock'] else 'Desligado'}",
         f"Rodada: {f['ciclos']}",
         (f"Desvio: {'Ativo' if f['desvio'] else 'Inativo'}", 'verde' if f['desvio'] else 0),
         (f"Energia: {nomes_modos[f['modoativo']]}", 'ciano'),
         (f"Velocidade: {f['velreal']}", 0, f['velreal']-(7+vel)),
-        (f"Tiro escudo: {tiro_e}", 0, tiro_e-max(1, danos['normal'][0]+frontal)),
-        (f"Tiro casco: {tiro_c}", 0, tiro_c-max(1, danos['normal'][1]+frontal)),
-        (f"Torp. escudo: {torp_e}", 0, torp_e-max(1, danos['torpedo'][0]+torpedo)),
-        (f"Torp. casco: {torp_c}", 0, torp_c-max(1, danos['torpedo'][1]+torpedo)),
+        #(f"Tiro escudo: {tiro_e}", 0, tiro_e-max(1, danos['normal'][0]+frontal)),
+        (f"Dano AAE: {tiro_c}", 0, tiro_c-max(1, danos['normal'][1]+frontal)),
+        (f"Dano Torpedo: {torp_e}", 0, torp_e-max(1, danos['torpedo'][0]+torpedo)),
+        #(f"Torp. escudo: {torp_c}", 0, torp_c-max(1, danos['torpedo'][1]+torpedo)),
         (f"Redução dano: {f['reducao']}", 0, f['reducao']-reducao),
         f"Distância: {99-f['posmapa']}",
         f"Valor de Carga: {valor_carga}"]
@@ -312,7 +356,9 @@ def mostrar_inputs(stdscr, items):
     stdscr.addstr(y-7, 1, f['mensagem'][:x-2], cor('ciano'))
     stdscr.addstr(y-6, 1, f['mensagem_inimigos'][:x-2], cor('amarelo'))
     stdscr.addstr(y-8, 1, f['mensagem_reforços'], cor_reforços())
+    stdscr.addstr(y-9, 1, f['mensagem_overclock'], cor_overclock())
     stdscr.addstr(y-4, 1, barra_timer(), cor_timer())
+    
 
 def barra_timer():
     global time_elapsed
@@ -325,6 +371,15 @@ def cor_timer():
     elif f['blocks'] > 32: return cor('verde')
     elif f['blocks'] > 16: return cor('amarelo')
     else: return cor('vermelho')
+
+def cor_overclock():
+    atributo = cor("vermelho") | (curses.A_BOLD)
+    if f['status_overclock'] == -1: return atributo
+    if not f['overclock']: return 0
+    if f['riscoverclock'] in (1, 2): return cor('amarelo')
+    if f['riscoverclock'] in (3, 4): return cor('vermelho')
+    if f['riscoverclock'] > 4: return atributo
+    return 1
 
 def mostrar_mapa(stdscr, items):
     h, w = stdscr.getmaxyx()
@@ -444,7 +499,7 @@ def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
         elif key in (ord("i"), ord("I"), curses.KEY_F3): setflag('inv_vis', not f['inv_vis'])
         elif key == 27 and layout == "vertical": return BACK
         elif key == curses.KEY_F12 or key == curses.KEY_DC: return escape_seq()
-
+        elif key in (ord("o"), ord("O")): flip()
         if not inimigos:
             setflag('gamewin', True)
             setflag('gameon', False)
@@ -497,6 +552,9 @@ def reforços():
         return f['reforços']
 
 def eor(): #end of round
+    if atualizaroverclock(): 
+        setflag('mensagem_overclock', 'Overclock fritou o gerador de escudos')
+        setflag('status_overclock', -1)
     hp, escudo = f['hp'], f['escudo']
     for inimigo in inimigos.values():
         hitnave(inimigo['tipo'][0])
@@ -505,9 +563,8 @@ def eor(): #end of round
             break
     msg = f"R{f['ciclos']}: inimigos causaram {hp-f['hp']} no casco e {escudo-f['escudo']} no escudo."
     if f['hp'] > 0:
-        if f['escudo'] > 0:
-            setflag('escudo', f['escudomax']) #só regenera se não foi destruído
-            msg += ' Escudo regenerado.'
+        setflag('escudo', f['escudomax']) 
+        msg += ' Escudo regenerado.'
         avançar_nave(f['velreal'])
         avançar_inimigos()
         if f['posmapa'] == 99:
@@ -544,6 +601,7 @@ def increment(stdscr):
     global time_elapsed
     tciclo = 255
     last_time = 0
+    #y,x = stdscr.getmaxyx()
     def cycledecay():
         n = f['ciclos']//100
         if f['ciclos']%4+n == 0: f['decay'] = f['decay'] + n
