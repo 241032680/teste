@@ -124,10 +124,13 @@ def criarinimigo(tipo):
     "posmapa": max(0, min(99, int((rand()%36)+(sin(rand())*20))))
     }
 
-#placeholder, cria inimigos
-criarinimigo("leve")
-criarinimigo("medio")
-criarinimigo("pesado")
+#cria inimigos no inicio
+def init_inimigos():
+    criarinimigo("leve")
+    criarinimigo("leve")
+    criarinimigo("pesado")
+    criarinimigo("medio")
+
 
 map = ['X'] + ['0']*98 + ['D']
 
@@ -158,10 +161,10 @@ def hitnave(intensidade):
     if f['desvio']: dano = dano - (dano+1)//3
     if f['escudo'] > 0:
         dano = min(f['escudo'], dano)
-        f['escudo'] -= dano
+        setflag('escudo', f['escudo'] - dano)
         return f'Escudo absorveu {dano} de dano'
     dano = min(f['hp'], dano)
-    f['hp'] -= dano
+    setflag('hp', f['hp'] - dano)
     return f'Casco recebeu {dano} de dano'
 
 #reduz dano recebido
@@ -635,7 +638,7 @@ def increment(stdscr): #thread que roda paralelamente constantemente, determina 
             eor()
             last_time = time_elapsed
             setflag('last_time', last_time)
-setflag('hp', 999999)
+#setflag('hp', 999999)
 
 #entry point
 def main(stdscr): #ponto de entrada do curses, que desenha o display
