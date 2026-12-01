@@ -1,1 +1,3 @@
 pip install --user windows-curses
+
+git clone https://github.com/241032680/teste

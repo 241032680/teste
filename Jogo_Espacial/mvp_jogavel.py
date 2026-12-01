@@ -633,7 +633,7 @@ def main(stdscr):
     curses.noecho()
     stdscr.keypad(True)
     curses.typeahead(-1)
-    curses.set_escdelay(25)
+    #curses.set_escdelay(25)
     curses.start_color()
     curses.use_default_colors()
     curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_WHITE)
