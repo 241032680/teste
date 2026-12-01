@@ -1,0 +1,31 @@
+reimplementar uma versão simplificada do sistema de danos. 
+escudo sempre regenera exceto se gerador for destruído. 
+toda vez que os 6000 frames que ativam eor ativam (a cada "rodada"), denomina-se um ciclo completo. 
+a cada ciclo, é adicionada +1/255 chance de um novo inimigo vir como reforço e o denominador de 1/255 é diminuido em 1, que determina se inimigos adicionais são chamados. essa probabilidade pode ser chamada multiplas vezes (enquanto a odd (exemplo 1/180) tiver saída verdadeira, ela continua sendo rodada). o numero de reforços é 1 + numero de sucessos da segunda odd.
+ao sabotar comunicações (nova opçao), sabotar comms inimigas temporariamente multiplica o denominador da primeira odd por 1.5. o contador de ciclos (6000) também decrementa por 1+n a cada 4+(n/2) ciclos, n começando em 0 e aumentando em 1 a cada 100 ciclos.
+ microhangar pode ser ignorado, tiro em asa pode ser -3 velocidade. 
+
+Os inventários pode centralizar todos em 1 só. 
+
+Consertar deve demorar algum tempo (1/10 de ciclo para dano leve, 1/6 para dano médio e 1/4 para dano pesado), acho que só colocar um texto "consertando..." com a função timer segurando a tela/inputs deve funcionar. 
+
+conserto de dano leve cura 2+b, medio cura 3+b e pesado 5+b. esse valor curado tem 1/n chance de curar mais, onde n começa em 2 e a chance continua rolando até falhar (exemplo um conserto leve pode curar 6 de vida se tiver sucesso (2 base) no 1/2 (+2) e no 1/3 (+2) e falhar no 1/4 (+0, fecha loop)). b é bonus de utilitários do modo de energia, pode renomear para algo como "sistemas de autoreparo" ou algo do tipo. b começa em 2, e cura todos os locais por b automaticamente (sem custo de conserto, mas só cura hp por b uma vez) todo ciclo. 
+
+para coisas que dão -1 rolls, considere que os valores vão para o dado anterior (se usarem chances de dado) ou para o valor equivalente anterior de uma tabela para valores que foram tirados de tabela. faça o dano de tiros ser baseado em "dados" (função rand com modulo +1) e o dano base aae é d20 (só seguir a tabela, ignore os determinantes de tabela por roll, só considere d20, d12 etc como os valores absolutos da tabela, com d20 sendo o maximo) e considere a tabela base de torpedos como d8, 2d4, 2d6, 2d8, 4d4, 3d6, 4d6. 
+torpedos dão 3x em escudos e 0.67x em casco, aae dão 0.5x em escudo e 1x em casco. 
+
+mudar os danos de inimigos para rand%8 (leve), rand%6 + rand%4 (medio) e rand%6 + rand%5 + rand%4 (pesado). 
+
+escudos inimigos regeneram 50% toda rodada independe do valor na anterior. na sua rodada, um inimigo tem 33% de chance de restaurar todo o seu escudo ao invés de atirar, se o escudo estiver danificado. 
+
+um inimigo marcado só regenera 25% e não regenera mais quando o escudo chega a 0. 
+
+fazer um menu similar ao de inventário ou mapa para mostrar status de componentes das naves (ex: "Cozinha: OK, \n Propulsores: 2/5 dano, \n Gerador de Escudo: 9/12 dano"), onde x/y dano possui y como o dano recebido por tiro atingido e x como o dano que falta ser consertado (no exemplo, propulsores já consertou 3 e escudo consertou 9). Esse menu deve ser aberto ao apertar "s". Divida-o em 2 colunas. Quero que ele caiba entre o mapa e o inventário. pode mover o mapa um pouco pra direita pra fazer caber. 
+
+quartos pode centralizar para um local só "quartos" ao invés de locais individuais. para efeitos que retiram items, considere que cada "rodada" (perda de items) seria 4-n (min 1) ciclos, onde n aumenta por 1 por cada local cujo efeito é "perde itens por rodada" sem estar consertado (se todos estao saudaveis é 0, se 2 lugares estão afetados é 2, se um lugar é consertado volta pra 1, etc). 
+
+Efeitos como "impossivel atirar", "impossivel usar comms" devem fazer com que a escolha faça aparecer uma mensagem "{sistema} está danificado! Você não consegue usar isso no momento" no local de mensagens e não ter efeito. Se tentar consertar um local saudável, deve aparecer "esse local não tem danos!" e não aplicar a trava de tempo. 
+
+Apertar "o" deve ativar o overclock, que deve manter o bonus de escudo original e também dobrar a velocidade atual. Se ainda couber no display, a opção "acelerar" deve dar +d4 velocidade e +(min(rand()%4+1, rand()%4+1) redução de dano e custar 1/20 de ciclo (tempo). 
+
+Atirar aae deve custar 1/15 ciclo. marcar inimigo custa 2/5 ciclos e dura 12 ciclos. atirar torpedo custa 1/12 ciclo. torpedo tem 5 cargas e aae tem 8 cargas antes de precisar recarregar. recarregar é apertando a tecla "r" e demora 3/4 ciclo.
