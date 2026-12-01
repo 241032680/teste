@@ -65,6 +65,7 @@ setflag('mensagem', 'Escolha uma ação.')
 setflag('mensagem_inimigos', '')
 setflag('mensagem_reforços', '')
 setflag('mensagem_overclock', '')
+setflag('mensagem_conserto', '')
 setflag('modoativo', 1)
 setflag('velreal', 7)
 setflag('posmapa', 0)
@@ -82,7 +83,6 @@ setflag('overclock', 0)
 setflag('riscoverclock', 0)
 setflag('escudomax_old', 0)
 setflag('status_overclock', 0)
-
 #modo de energia: escudo, velocidade, dano frontal, dano torpedo, redução de dano
 MODOS = {
     1: (10, 0, 0, 0, 0),
@@ -247,11 +247,17 @@ def atualizaroverclock():
     return False
 
 def consertar(avaria):
-    setflag('mensagem', f"Consertando {avaria}")
+    if not f['mensagem_conserto']:
+        setflag('mensagem', f"Consertando {avaria}")
+        setflag('mensagem_conserto', True)
     if avaria == "overclock":
-        timer(100)
         setflag('escudomax', f['escudomax_antigo'])
         setflag('status_overclock', 0)
+        setflag('mensagem_overclock', '')
+        setflag('riscoverclock', 0)
+        timer(100)
+        setflag('mensagem_conserto', False)
+    setflag('mensagem', '')
 
 #inventario
 inv = {}
@@ -500,6 +506,7 @@ def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
         elif key == 27 and layout == "vertical": return BACK
         elif key == curses.KEY_F12 or key == curses.KEY_DC: return escape_seq()
         elif key in (ord("o"), ord("O")): flip()
+        elif key in (ord("c"), ord("C")): consertar('overclock') #placeholder até implementar função
         if not inimigos:
             setflag('gamewin', True)
             setflag('gameon', False)
