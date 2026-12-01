@@ -131,6 +131,8 @@ def init_inimigos():
     criarinimigo("pesado")
     criarinimigo("medio")
 
+init_inimigos()
+
 
 map = ['X'] + ['0']*98 + ['D']
 
