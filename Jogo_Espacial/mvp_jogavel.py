@@ -92,6 +92,7 @@ MODOS = {
 }
 nomes_modos = {1: 'Padrão', 2: 'Escudos', 3: 'Propulsores', 4: 'Torretas'}
 
+#muda modo de energia
 def setmodo(modo):
     if modo not in MODOS: return False
     escudo, vel, frontal, torpedo, reducao = MODOS[modo]
@@ -123,11 +124,13 @@ def criarinimigo(tipo):
     "posmapa": max(0, min(99, int((rand()%36)+(sin(rand())*20))))
     }
 
+#placeholder, cria inimigos
 criarinimigo("leve")
 criarinimigo("medio")
 criarinimigo("pesado")
 
 map = ['X'] + ['0']*98 + ['D']
+
 def avançar_nave(vel):
     setflag('posmapa', min(99, max(0, f['posmapa']+vel))) #limite do destino
 
@@ -137,6 +140,7 @@ def avançar_inimigos():
         vel = inimigo['velocidade']
         inimigo['posmapa'] += max(-vel, min(vel, distancia)) #persegue a nave sem ultrapassar
 
+#divide em linhas o array de casas do mapa
 def mapsplit():
     map[:] = ['0']*99 + ['D'] #reconstrói as marcas a partir das posições reais
     for inimigo in inimigos.values():
@@ -149,7 +153,7 @@ def mapsplit():
 #dano do inimigo
 def hitnave(intensidade):
     intensidade = intensidade.lower()
-    danos_base = {'l': 5, 'm': 8, 'p': 12}
+    danos_base = {'leve': 5, 'medio': 8, 'pesado': 12}
     dano = max(0, danos_base[intensidade]-f['reducao']) #efeito do modo de energia
     if f['desvio']: dano = dano - (dano+1)//3
     if f['escudo'] > 0:
@@ -160,7 +164,7 @@ def hitnave(intensidade):
     f['hp'] -= dano
     return f'Casco recebeu {dano} de dano'
 
-#ações players
+#reduz dano recebido
 def desviar():
     if not f['gameon']: return False #or f['acoes'] <= 0
     if f['desvio']:
@@ -211,6 +215,7 @@ def procurar_ponto_fraco(alvo): #or f['acoes'] <= 0
     #consumir_acao()
     return True
 
+#muda a distribuição de energia
 def energia(modo_energia): #or f['acoes'] <= 0
     if not f['gameon']: return False
     if modo_energia == f['modoativo']:
@@ -221,7 +226,7 @@ def energia(modo_energia): #or f['acoes'] <= 0
     #consumir_acao()
     return True
 
-
+#swtich do overclock
 def flip():
     if not f['escudomax']:
         return False
@@ -231,8 +236,9 @@ def flip():
         setflag('mensagem_overclock', '')
     return True
 
+#toda rodada, verifica a chance de o gerador fritar
 def atualizaroverclock():
-    if not f['overclock'] or not f['escudomax']: return False
+    if not f['overclock'] or not f['escudomax']: return False #verifica se o overclock tá ligado
     setflag('riscoverclock', f['riscoverclock'] + 1)
     if rand() % 6 < min(f['riscoverclock'], 6):
         setflag('escudomax_antigo', f['escudomax'])
@@ -365,7 +371,7 @@ def mostrar_inputs(stdscr, items):
     stdscr.addstr(y-9, 1, f['mensagem_overclock'], cor_overclock())
     stdscr.addstr(y-4, 1, barra_timer(), cor_timer())
     
-
+#tempo de rodada, dá pra substituir o caracter depois
 def barra_timer():
     global time_elapsed
     blocks = 64 - (time_elapsed - f['last_time'])//4
@@ -387,7 +393,7 @@ def cor_overclock():
     if f['riscoverclock'] > 4: return atributo
     return 1
 
-def mostrar_mapa(stdscr, items):
+def mostrar_mapa(stdscr, items): #mostra a representação da posição dos players
     h, w = stdscr.getmaxyx()
     posicoes = Counter(i["posmapa"] for i in inimigos.values())
     linha_atual = f['posmapa']//10
@@ -429,7 +435,7 @@ def mostrar_inventario(stdscr, items):
         stdscr.addstr(1+ len(inv), w//5, "└" + "─" * (largura-1) + "┘")
 
 
-def draw_extras(stdscr, mostrar_delta=False):
+def draw_extras(stdscr, mostrar_delta=False): #desenha periféricos não interagíveis
     mostrar_status(stdscr, status_nave(), mostrar_delta)
     mostrar_inimigos(stdscr, inimigos)
     mostrar_inputs(stdscr, menu_inputs)
@@ -437,7 +443,7 @@ def draw_extras(stdscr, mostrar_delta=False):
     mostrar_inventario(stdscr, inv)
 
 def draw_extras_energia(stdscr):
-    draw_extras(stdscr, True) #HUD com deltas
+    draw_extras(stdscr, True) #draw_extras com deltas de valor
 
 def draw_menu_horizontal(stdscr, items, selected, draw_extras=None):
     global time_elapsed
@@ -475,7 +481,7 @@ def draw_menu_vertical(stdscr, items, selected, draw_extras=None):
             stdscr.addstr(y, x, label)
     stdscr.refresh()
 
-def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
+def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia): #roda em loop constantemente, atualiza o display
     current = 0
     if layout == "horizontal":
         draw, anterior, proximo = draw_menu_horizontal, curses.KEY_LEFT, curses.KEY_RIGHT
@@ -512,7 +518,7 @@ def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
             setflag('gameon', False)
 
 #game actions
-def escape_seq(stdscr=None):
+def escape_seq(stdscr=None): #sai do jogo
     setflag('gameon', False)
 
 def listar_inimigos(opçao):
@@ -526,6 +532,7 @@ def listar_inimigos(opçao):
     return lista
 
 #menu tree
+#strings que determinam o menu de interagíveis
 MENU = [opt("Desviar", action=lambda s: desviar()),
     opt("Atirar", submenu=lambda: listar_inimigos('normal')),
     opt("Torpedo", submenu=lambda: listar_inimigos('torpedo')),
@@ -537,6 +544,7 @@ MENU = [opt("Desviar", action=lambda s: desviar()),
         opt("Divergir Para Torretas", action=lambda s: energia(4)),
         opt("Voltar", action=lambda s: BACK)])]
 
+#roda toda rodada, determina chance de novos inimigos spawnarem
 def reforços():
         ciclos = f['ciclos']
         ra = 16* f['ciclos']//12
@@ -558,13 +566,17 @@ def reforços():
             elif f['reforços'] ==0: setflag('reforços', 0)
         return f['reforços']
 
-def eor(): #end of round
+for inimigo in inimigos.values():
+    print(inimigo['tipo'])
+#exit()
+
+def eor(): #processa end of round, toda a lógica que deve ser aplicada ao final de ciclo
     if atualizaroverclock(): 
         setflag('mensagem_overclock', 'Overclock fritou o gerador de escudos')
         setflag('status_overclock', -1)
     hp, escudo = f['hp'], f['escudo']
     for inimigo in inimigos.values():
-        hitnave(inimigo['tipo'][0])
+        hitnave(inimigo['tipo'])
         if f['hp'] == 0:
             setflag('gameon', False)
             break
@@ -604,7 +616,7 @@ def eor(): #end of round
             refmsg = f'{f['reforços']} reforços chegando em {f['temporeforços']} rodadas!'
         setflag('mensagem_reforços', refmsg)
 
-def increment(stdscr):
+def increment(stdscr): #thread que roda paralelamente constantemente, determina o timer dos ciclos
     global time_elapsed
     tciclo = 255
     last_time = 0
@@ -626,7 +638,7 @@ def increment(stdscr):
 setflag('hp', 999999)
 
 #entry point
-def main(stdscr):
+def main(stdscr): #ponto de entrada do curses, que desenha o display
     thread = Thread(target=increment, args=[stdscr], daemon=True)
     thread.start()
     curses.curs_set(0)
