@@ -23,25 +23,38 @@ def lcg(Xn, a, c, m, n):
     return resultados
 
 #flags randomizador
-setflag('d', 1)
-setflag('a', 42)
-setflag('b', 67)
-setflag('z', 1)
+rand_called = 0
+resetseed = 64
 
-def rand():
+def resetrand():
+    setflag('d', 1)
+    setflag('a', 42)
+    setflag('b', 67)
+    setflag('z', 1)
+
+resetrand()
+
+def reset_seed():
+    global resetseed, rand_called
+    resetseed = rand(reset=2)%64 + rand_called
+    rand_called = 0
+
+def rand(reset = False):
+    global rand_called, resetseed
+    if rand_called >= resetseed and type(reset) != int: resetrand(); reset = True
     rdm = f['z']
     index = f['a']
     b = f['b']
     d = f['d']
-    s = lcg((id(rdm)), (1103515244+d%9999999999), (12344+b)%9999999, 2**31, 1024)
+    s = lcg((id(rdm)), (1103515244+d%99999999), (12344+b)%99999, 2**31, 1024)
     index = id(b)%(769) + 255
     setflag('z', (rdm+b) | (d+index))
     setflag('a', (rdm+b) & (d+index))
     setflag('b', (rdm+b) ^ (d+index))
     setflag('d', (id(f)+id(b)) ^ (id(d)+id(index)))
+    rand_called += 1
+    if reset and type(reset) != int: reset_seed()
     return s[index]
-
-rand() #primeira chamada é sempre igual
 
 #função seno
 pi = 3.141592653589793
@@ -55,8 +68,8 @@ def sin(x=rand()): #formula roubada da wikipedia, adaptada
 #controles de jogo
 setflag('gameon', True)
 setflag('gamewin', False)
-setflag('hp', 80) #valores provisórios do MVP
-setflag('escudo', 20)
+setflag('hp', 60) #valores provisórios do MVP
+setflag('escudo', 15)
 setflag('escudomax', 20)
 setflag('ciclos', 1)
 setflag('reforços', 0)
@@ -85,10 +98,10 @@ setflag('escudomax_old', 0)
 setflag('status_overclock', 0)
 #modo de energia: escudo, velocidade, dano frontal, dano torpedo, redução de dano
 MODOS = {
-    1: (10, 0, 0, 0, 0),
-    2: (15, -2, -6, -5, 0),
-    3: (9, 3, -4, -5, 2),
-    4: (7, -1, 4, 1, -1),
+    1: (15, 0, 0, 0, 0),
+    2: (20, -2, -6, -5, 0),
+    3: (13, 3, -4, -5, 2),
+    4: (10, -1, 4, 1, -1),
 }
 nomes_modos = {1: 'Padrão', 2: 'Escudos', 3: 'Propulsores', 4: 'Torretas'}
 
@@ -97,7 +110,7 @@ def setmodo(modo):
     if modo not in MODOS: return False
     escudo, vel, frontal, torpedo, reducao = MODOS[modo]
     setflag('modoativo', modo)
-    setflag('escudomax', escudo*2) #preserva os 20 de escudo padrão do MVP
+    setflag('escudomax', escudo)
     setflag('escudo', min(f['escudo'], f['escudomax']))
     setflag('velreal', 7+vel)
     setflag('danofront', frontal)
@@ -125,16 +138,36 @@ def criarinimigo(tipo):
     }
 
 #cria inimigos no inicio
-def init_inimigos():
-    criarinimigo("leve")
-    criarinimigo("leve")
-    criarinimigo("pesado")
-    criarinimigo("medio")
-
-init_inimigos()
+def init_inimigos(first=True):
+    if not first: 
+        r = int(rand()%5 + 1)
+        while r >0.5:
+            r += 0.75*sin(rand())
+            if (sin(r)*100) %10 in (0, 1, 2, 3): criarinimigo("medio"); r-=(abs(sin(r)))
+            elif (sin(r)*100) %10 in (4, 5, 6): criarinimigo("pesado"); r-=(2*(abs(sin(r))))
+            elif (sin(r)*100) %10 in (7, 8, 9): criarinimigo("leve"); r-=(0.5*(abs(sin(r))))
+    chance = 12
+    q = 0
+    n = 1
+    l, m, p = 0, 0, 0
+    o =  (sin(rand()))*4.44
+    while q <= abs(o):
+        chance = max(chance, 1)
+        for i in range(0, chance):
+            if rand()%(i+1) in (1,2,3): criarinimigo("medio"); m += 1; q = l + m + p; break #mais chance de spawnar medios
+            if rand()%(i+1) != 0 and l <= (m+p)/2: criarinimigo("leve"); l += 1; n += 0.75
+            elif rand()%(i+1) in range (1, 6) and p <= (1.5*m)+(0.75*p): criarinimigo("pesado"); p += 1; n+=2
+            elif rand()%(i+1) in (1, 2, 3): criarinimigo("medio"); m += 1; n += 1
+        q = l + m + p
+        chance -= int(n//q + n//2); chance = max(chance, 1)
+        #print(chance)
+    if len(inimigos) < 3: init_inimigos(first=False)
+    if len(inimigos) >9: 
+        while len(inimigos) > 9: inimigos.popitem()
 
 
 map = ['X'] + ['0']*98 + ['D']
+init_inimigos()
 
 def avançar_nave(vel):
     setflag('posmapa', min(99, max(0, f['posmapa']+vel))) #limite do destino
@@ -177,36 +210,6 @@ def desviar():
         return False
     setflag('desvio', True)
     setflag('mensagem', 'Desvio ativo: dano inimigo reduzido por 1/3 nesta rodada.')
-    #consumir_acao()
-    return True
-
-def mira(stdscr, tempo):
-    pass
-
-
-danos = {'normal': (8,16), 'torpedo': (24,5)} #escudo, casco
-def atirar(tipo, alvo): #or f['acoes'] <= 0
-    if not f['gameon'] or alvo not in inimigos: return False
-    inimigo = inimigos[alvo]
-    if tipo not in danos: return False
-    #timer
-    tempo = 255
-    t = tempo - f['ciclos']//3
-    setflag('mensagem', "Mirando...")
-    lambda s: draw_extras(stdscr)
-    timer(t//12)
-    #--
-    escudo = inimigo['escudo'] > 0
-    bonus = f['danofront'] if tipo == 'normal' else f['danotorp']
-    dano = max(1, danos[tipo][0 if escudo else 1] + bonus + 4*inimigo['marcado']) #mínimo de 1
-    parte = 'escudo' if escudo else 'hp'
-    dano = min(dano, inimigo[parte])
-    inimigo[parte] -= dano #o escudo absorve o tiro inteiro
-    msg = f"{alvo}: {dano} de dano no {'escudo' if escudo else 'casco'}."
-    if inimigo['hp'] == 0:
-        inimigos.pop(alvo)
-        msg += ' Destruído!'
-    setflag('mensagem', msg)
     #consumir_acao()
     return True
 
@@ -366,7 +369,7 @@ def mostrar_inimigos(stdscr, items):
     stdscr.addstr(2+len(linhas), w, "└" + "─"*largura + "┘")
 
 
-menu_inputs = [f"SETAS: Mover | ENTER: Selecionar | ESC: Voltar | DEL/F12: Sair | M: Mapa | I: Invetário"]
+menu_inputs = [f"SETAS: Mover | ENTER: Selecionar | ESC: Voltar | DEL/F12: Sair | M: Mapa | I: Invetário | O: Overclock"]
 def mostrar_inputs(stdscr, items):
     y, x = stdscr.getmaxyx()
     stdscr.addstr(y-5, 1, items[0][:x-2])
@@ -532,14 +535,41 @@ def listar_inimigos(opçao):
         if opçao == 'ponto_fraco':
             lista.append(opt(nome, action=lambda s, alvo=nome: procurar_ponto_fraco(alvo)))
         else:
-            lista.append(opt(nome, action=lambda s, alvo=nome: atirar(opçao, alvo)))
+            lista.append(opt(nome, action=lambda s, tipo=opçao, alvo=nome: atirar(stdscr, tipo, alvo)))
     lista.append(opt("Voltar", action=lambda s: BACK))
     return lista
+
+
+danos = {'normal': (8,16), 'torpedo': (24,5)} #escudo, casco
+def atirar(stdscr, tipo, alvo): #or f['acoes'] <= 0
+    if not f['gameon'] or alvo not in inimigos: return False
+    inimigo = inimigos[alvo]
+    if tipo not in danos: return False
+    #timer
+    tempo = 255
+    t = tempo - f['ciclos']//3
+    setflag('mensagem', "Mirando...")
+    lambda s: draw_extras(stdscr)
+    timer(t//12)
+    #--
+    escudo = inimigo['escudo'] > 0
+    bonus = f['danofront'] if tipo == 'normal' else f['danotorp']
+    dano = max(1, danos[tipo][0 if escudo else 1] + bonus + 4*inimigo['marcado']) #mínimo de 1
+    parte = 'escudo' if escudo else 'hp'
+    dano = min(dano, inimigo[parte])
+    inimigo[parte] -= dano #o escudo absorve o tiro inteiro
+    msg = f"{alvo}: {dano} de dano no {'escudo' if escudo else 'casco'}."
+    if inimigo['hp'] == 0:
+        inimigos.pop(alvo)
+        msg += ' Destruído!'
+    setflag('mensagem', msg)
+    #consumir_acao()
+    return True
 
 #menu tree
 #strings que determinam o menu de interagíveis
 MENU = [opt("Desviar", action=lambda s: desviar()),
-    opt("Atirar", submenu=lambda: listar_inimigos('normal')),
+    opt("Atirar", submenu=lambda s, opçao='normal': listar_inimigos(s, opçao)),
     opt("Torpedo", submenu=lambda: listar_inimigos('torpedo')),
     opt("Ponto Fraco", submenu=lambda: listar_inimigos('ponto_fraco')),
     opt("Abrir Painel de Utilitários", submenu=[
@@ -548,23 +578,27 @@ MENU = [opt("Desviar", action=lambda s: desviar()),
         opt("Divergir Para Propulsores", action=lambda s: energia(3)),
         opt("Divergir Para Torretas", action=lambda s: energia(4)),
         opt("Voltar", action=lambda s: BACK)])]
-
+    #opt("Consertar", action=lambda s: pass)
 #roda toda rodada, determina chance de novos inimigos spawnarem
 def reforços():
+        np = 1
+        if 'pesado' not in [inimigos[inimigo]['tipo'] for inimigo in inimigos]: np = 2
+        nm = [inimigos[inimigo]['tipo'] for inimigo in inimigos]
+        if len(nm) < 4: np += 1.5
         ciclos = f['ciclos']
-        ra = 16* f['ciclos']//12
+        ra = (np+16)* f['ciclos']//len(inimigos)
         odd_reforços = max(255 - ciclos - ra, 1)
         if f['temporeforços']: return f['reforços']
         setflag('reforços', 0)
         rb = 0
         for tentativas in range(1, ciclos):
             rc = rand()%max(odd_reforços - rb//3, 1)
-            qtd = 2 + tentativas
+            qtd = np*(2 + tentativas)
             if rc > rb + ra//16: 
                 continue
             setflag('reforços', min(f['reforços'] + 1, 9))
             setflag('temporeforços', max((rand()%qtd) - f['ciclos']%f['reforços'] - ra - rb, 1))
-            rb += 1
+            rb += (1*np)
         setflag('mensagem_reforços', f'{f['reforços']} reforços chegando em {f['temporeforços']} rodadas!')
         while f['reforços'] + len(inimigos) >= 20:
             if f['reforços'] >1: setflag('reforços', f['reforços'] -1)

@@ -1,10 +1,5 @@
 escudo sempre regenera exceto se gerador for destruído. 
 
-toda vez que os 255 frames que ativam eor ativam (a cada "rodada"), denomina-se um ciclo completo. 
-a cada ciclo, é adicionada +1/255 chance de um novo inimigo vir como reforço e o denominador de 1/255 é diminuido em 1, que determina se inimigos adicionais são chamados. essa probabilidade pode ser chamada multiplas vezes (enquanto a odd (exemplo 1/180) tiver saída verdadeira, ela continua sendo rodada). o numero de reforços é 1 + numero de sucessos da segunda odd.
-ao sabotar comunicações (nova opçao), sabotar comms inimigas temporariamente multiplica o denominador da primeira odd por 1.5. o contador de ciclos (6000) também decrementa por 1+n a cada 4+(n/2) ciclos, n começando em 0 e aumentando em 1 a cada 100 ciclos.
- microhangar pode ser ignorado, tiro em asa pode ser -3 velocidade. 
-
 Consertar deve demorar algum tempo (1/10 de ciclo para dano leve, 1/6 para dano médio e 1/4 para dano pesado), acho que só colocar um texto "consertando..." com a função timer segurando a tela/inputs deve funcionar. 
 
 conserto de dano leve cura 2+b, medio cura 3+b e pesado 5+b. esse valor curado tem 1/n chance de curar mais, onde n começa em 2 e a chance continua rolando até falhar (exemplo um conserto leve pode curar 6 de vida se tiver sucesso (2 base) no 1/2 (+2) e no 1/3 (+2) e falhar no 1/4 (+0, fecha loop)). b é bonus de utilitários do modo de energia, pode renomear para algo como "sistemas de autoreparo" ou algo do tipo. b começa em 2, e cura todos os locais por b automaticamente (sem custo de conserto, mas só cura hp por b uma vez) todo ciclo. 
