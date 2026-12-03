@@ -1,5 +1,7 @@
 # Jogo Espacial
 
+Documentação gerada pelo GPT. Codigo majoritariamente humano com revisão de IA. Algumas partes como sistema de Thread e display de menus do curses feitos com ajuda do Gepeto, teve como não.
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 Jogo de combate e sobrevivência espacial desenvolvido em Python, com interface de texto no terminal utilizando `curses`. O projeto foi desenvolvido como trabalho acadêmico e combina gerenciamento de recursos, combate em tempo real e geração pseudoaleatória de inimigos.
 
 ## Objetivo
