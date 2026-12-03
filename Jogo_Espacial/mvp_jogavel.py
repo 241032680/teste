@@ -1,12 +1,15 @@
 import time
 from threading import Thread
 
-def timer(frames):
-    while frames:
-        secs, totframes = divmod(frames, 50)
-        timer = str(f'{secs, totframes}')
-        time.sleep((1/50))
-        frames -= 1
+CICLO = 256 #frames por ciclo de combate
+FPS = 50
+time_elapsed = 0
+
+def timer(frames, mensagem, efeito): #agenda uma ação sem parar o display
+    if not f['gameon'] or f['pendente']: return False
+    setflag('pendente', (time_elapsed + max(1, round(frames)), efeito)) #prazo absoluto e callback de conclusão
+    setflag('mensagem', mensagem)
+    return True
 
 f = {}
 def setflag(flag, valor): #seta as flags do jogo
@@ -36,12 +39,13 @@ resetrand()
 
 def reset_seed():
     global resetseed, rand_called
-    resetseed = rand(reset=2)%64 + rand_called
+    resetseed = rand(reset=2)%64 + rand_called #2 sinaliza chamada interna sem novo reset
     rand_called = 0
 
 def rand(reset = False):
     global rand_called, resetseed
     if rand_called >= resetseed and type(reset) != int: resetrand(); reset = True
+    #id() introduz dependência da alocação de objetos; não há seed reproduzível.
     rdm = f['z']
     index = f['a']
     b = f['b']
@@ -70,12 +74,14 @@ setflag('gameon', True)
 setflag('gamewin', False)
 setflag('hp', 60) #valores provisórios do MVP
 setflag('escudo', 15)
-setflag('escudomax', 20)
+setflag('escudomax', 15)
 setflag('ciclos', 1)
 setflag('reforços', 0)
 setflag('desvio', False)
 setflag('mensagem', 'Escolha uma ação.')
 setflag('mensagem_inimigos', '')
+setflag('mensagem_autoreparo', '')
+setflag('cor_mensagem', 'ciano')
 setflag('mensagem_reforços', '')
 setflag('mensagem_overclock', '')
 setflag('mensagem_conserto', '')
@@ -96,26 +102,45 @@ setflag('overclock', 0)
 setflag('riscoverclock', 0)
 setflag('escudomax_old', 0)
 setflag('status_overclock', 0)
-#modo de energia: escudo, velocidade, dano frontal, dano torpedo, redução de dano
+setflag('pendente', None)
+setflag('avarias_vis', False)
+setflag('aceleracao', 1)
+setflag('manobra', 0)
+setflag('numaae', 8)
+setflag('numtorpedos', 5)
+setflag('autoreparo', 2)
+capacidades = {'Propulsor 1': 5, 'Propulsor 2': 5, 'Gerador de Energia': 20, 'Flaps': 5, 'Armazém': 15, 'Torretas': 10}
+partes = capacidades.copy() #HP dos componentes
+gravidade = dict.fromkeys(partes, 0) #0 íntegro, 1 leve, 2 médio, 3 pesado
+
+#modo de energia: escudo, velocidade, dano frontal, dano torpedo, redução de dano, bônus autoreparo
 MODOS = {
-    1: (15, 0, 0, 0, 0),
-    2: (20, -2, -6, -5, 0),
-    3: (13, 3, -4, -5, 2),
-    4: (10, -1, 4, 1, -1),
+    1: (15, 0, 0, 0, 0, 0),
+    2: (20, -2, -6, -5, 0, -1),
+    3: (13, 3, -4, -5, 2, -1),
+    4: (10, -1, 4, 1, -1, -1),
 }
 nomes_modos = {1: 'Padrão', 2: 'Escudos', 3: 'Propulsores', 4: 'Torretas'}
+
+def atualizar_stats(): #recalcula sem acumular penalidades
+    escudo, vel, frontal, torpedo, reducao, reparo = MODOS[f['modoativo']]
+    prop = 10 - partes['Propulsor 1'] - partes['Propulsor 2']
+    torretas = 10 - partes['Torretas']
+    gerador = partes['Gerador de Energia'] > 0
+    setflag('escudomax', escudo + 5*int(f['overclock']) if gerador else 0)
+    setflag('escudo', min(f['escudo'], f['escudomax']))
+    v = max(0, 7+vel-prop//2)*f['aceleracao'] #soma as avarias dos propulsores antes de arredondar
+    setflag('velreal', int(v * (2 if f['overclock'] else 1) * (1 if gerador else 0.5)))
+    setflag('danofront', frontal - torretas//2)
+    setflag('danotorp', torpedo - torretas//2)
+    setflag('reducao', reducao + f['manobra'])
+    setflag('autoreparo', 2+reparo)
 
 #muda modo de energia
 def setmodo(modo):
     if modo not in MODOS: return False
-    escudo, vel, frontal, torpedo, reducao = MODOS[modo]
     setflag('modoativo', modo)
-    setflag('escudomax', escudo)
-    setflag('escudo', min(f['escudo'], f['escudomax']))
-    setflag('velreal', 7+vel)
-    setflag('danofront', frontal)
-    setflag('danotorp', torpedo)
-    setflag('reducao', reducao)
+    atualizar_stats()
     return True
 
 #inimigo
@@ -128,22 +153,27 @@ def criarinimigo(tipo):
     v =       4.56 if tipo=="medio" else 6.66 if tipo=="pesado" else 1.5
     n = proximo_inimigo
     proximo_inimigo += 1
+    escudo = max(0, int(10 + qtesc + sin(rand()) * v)) if tipo != "leve" or rand()%2 else 0
     inimigos[f'Inimigo {(n+1)}'] = {
     "tipo": tipo,
     "hp": int(30 + qthp + sin(rand()) * 6.66),
-    "escudo": max(0, int(10 + qtesc + sin(rand()) * v)) if tipo != "leve" or rand()%2 else 0,
+    "escudo": escudo,
+    "escudomax": escudo, #capacidade original
+    "escudoquebrado": False,
+    "marcado_ate": 0,
     "marcado": False,
     "velocidade": 5 if tipo=="medio" else 4 if tipo=="pesado" else 6,
-    "posmapa": max(0, min(99, int((rand()%36)+(sin(rand())*20))))
+    "posmapa": max(0, min(399, f['posmapa']+int((rand()%36)+(sin(rand())*20))))
     }
 
 #cria inimigos no inicio
 def init_inimigos(first=True):
     if not first: 
         r = int(rand()%5 + 1)
-        while r >0.5:
+        for _ in range(12):
+            if r <= 0.5 or len(inimigos) >= 3: break
             r += 0.75*sin(rand())
-            if (sin(r)*100) %10 in (0, 1, 2, 3): criarinimigo("medio"); r-=(abs(sin(r)))
+            if int(sin(r)*100) %10 in (0, 1, 2, 3): criarinimigo("medio"); r-=(abs(sin(r)))
             elif (sin(r)*100) %10 in (4, 5, 6): criarinimigo("pesado"); r-=(2*(abs(sin(r))))
             elif (sin(r)*100) %10 in (7, 8, 9): criarinimigo("leve"); r-=(0.5*(abs(sin(r))))
     chance = 12
@@ -151,7 +181,8 @@ def init_inimigos(first=True):
     n = 1
     l, m, p = 0, 0, 0
     o =  (sin(rand()))*4.44
-    while q <= abs(o):
+    for _ in range(12):
+        if q > abs(o): break
         chance = max(chance, 1)
         for i in range(0, chance):
             if rand()%(i+1) in (1,2,3): criarinimigo("medio"); m += 1; q = l + m + p; break #mais chance de spawnar medios
@@ -159,18 +190,18 @@ def init_inimigos(first=True):
             elif rand()%(i+1) in range (1, 6) and p <= (1.5*m)+(0.75*p): criarinimigo("pesado"); p += 1; n+=2
             elif rand()%(i+1) in (1, 2, 3): criarinimigo("medio"); m += 1; n += 1
         q = l + m + p
-        chance -= int(n//q + n//2); chance = max(chance, 1)
+        chance -= int(n//max(q,1) + n//2); chance = max(chance, 1)
         #print(chance)
-    if len(inimigos) < 3: init_inimigos(first=False)
+    while len(inimigos) < 3: criarinimigo(("leve", "medio", "pesado")[rand()%3])
     if len(inimigos) >9: 
         while len(inimigos) > 9: inimigos.popitem()
 
 
-map = ['X'] + ['0']*98 + ['D']
+map = ['X'] + ['0']*398 + ['D']
 init_inimigos()
 
 def avançar_nave(vel):
-    setflag('posmapa', min(99, max(0, f['posmapa']+vel))) #limite do destino
+    setflag('posmapa', min(399, max(0, f['posmapa']+int(vel)))) #limite do destino
 
 def avançar_inimigos():
     for inimigo in inimigos.values():
@@ -180,52 +211,91 @@ def avançar_inimigos():
 
 #divide em linhas o array de casas do mapa
 def mapsplit():
-    map[:] = ['0']*99 + ['D'] #reconstrói as marcas a partir das posições reais
+    map[:] = ['0']*399 + ['D'] #reconstrói as marcas a partir das posições reais
     for inimigo in inimigos.values():
         if map[inimigo['posmapa']] != 'D': map[inimigo['posmapa']] = 'I'
     map[f['posmapa']] = 'X'
     map_segs = []
-    for z in range(0, 10): map_segs.append(map[(10*z):((10*z)+10)])
+    for z in range(0, 20): map_segs.append(map[(20*z):((20*z)+20)])
     return map_segs
 
 #dano do inimigo
 def hitnave(intensidade):
     intensidade = intensidade.lower()
-    danos_base = {'leve': 5, 'medio': 8, 'pesado': 12}
-    dano = max(0, danos_base[intensidade]-f['reducao']) #efeito do modo de energia
-    if f['desvio']: dano = dano - (dano+1)//3
+    if intensidade == 'leve': dano = rand()%8
+    elif intensidade == 'medio': dano = rand()%6 + rand()%4
+    else: dano = rand()%6 + rand()%5 + rand()%4
+    dano = max(0, dano-f['reducao'])
+    if f['desvio']: dano = round(dano - dano/(3+5-partes['Flaps']))
     if f['escudo'] > 0:
         dano = min(f['escudo'], dano)
         setflag('escudo', f['escudo'] - dano)
         return f'Escudo absorveu {dano} de dano'
     dano = min(f['hp'], dano)
     setflag('hp', f['hp'] - dano)
+    restante = dano
+    nivel = {'leve': 1, 'medio': 2, 'pesado': 3}[intensidade]
+    while restante:
+        locais = [local for local in partes if partes[local] > 0]
+        if not locais: break
+        local = locais[rand()%len(locais)]
+        perda = min(restante, partes[local])
+        partes[local] -= perda
+        gravidade[local] = max(gravidade[local], nivel) #prevalece o dano mais grave
+        restante -= perda
+    if not partes['Gerador de Energia']:
+        setflag('overclock', False)
+        setflag('riscoverclock', 0)
+        setflag('status_overclock', -1)
+        setflag('mensagem_overclock', 'Gerador destruído!')
+    atualizar_stats()
     return f'Casco recebeu {dano} de dano'
 
 #reduz dano recebido
 def desviar():
-    if not f['gameon']: return False #or f['acoes'] <= 0
+    if not f['gameon'] or f['pendente']: return False
+    setflag('cor_mensagem', 'movimento')
     if f['desvio']:
-        setflag('mensagem', 'Desvio já ativo nesta rodada.')
+        setflag('mensagem', 'Desvio já ativo neste ciclo.')
         return False
-    setflag('desvio', True)
-    setflag('mensagem', 'Desvio ativo: dano inimigo reduzido por 1/3 nesta rodada.')
-    #consumir_acao()
-    return True
+    def efeito():
+        setflag('desvio', True)
+        setflag('manobra', min(rand()%4+1, rand()%4+1)) #bônus do próprio desvio
+        atualizar_stats()
+        setflag('mensagem', f"Desvio ativo: +{f['manobra']} redução de dano e redução de 1/{8-partes['Flaps']}.")
+    return timer(CICLO/20 + (5-partes['Flaps'])*CICLO/8, 'Desviando...', efeito)
 
-def procurar_ponto_fraco(alvo): #or f['acoes'] <= 0
-    if not f['gameon'] or alvo not in inimigos: return False
+def acelerar():
+    if not f['gameon'] or f['pendente']: return False
+    setflag('cor_mensagem', 'movimento')
+    def efeito():
+        v, n = 0, 1
+        while rand()%n == 0:
+            v += 1/n
+            n += 1
+        setflag('aceleracao', f['aceleracao']*(1+v))
+        atualizar_stats()
+        setflag('mensagem', f'Aceleração: x{1+v:.2f}.')
+    return timer(CICLO/9 + (10-partes['Propulsor 1']-partes['Propulsor 2'])*CICLO/36, 'Acelerando...', efeito)
+
+def procurar_ponto_fraco(alvo):
+    if not f['gameon'] or f['pendente'] or alvo not in inimigos: return False
+    setflag('cor_mensagem', 'marca')
     if inimigos[alvo]['marcado']:
         setflag('mensagem', f'{alvo} já possui ponto fraco identificado.')
         return False
-    inimigos[alvo]['marcado'] = True #+4 de dano permanente contra este alvo
-    setflag('mensagem', f'{alvo}: ponto fraco identificado (+4 de dano).')
-    #consumir_acao()
-    return True
+    def efeito():
+        if alvo not in inimigos: return
+        inimigos[alvo]['marcado'] = True
+        inimigos[alvo]['marcado_ate'] = f['evento_frame'] + 12*CICLO
+        if not inimigos[alvo]['escudo']: inimigos[alvo]['escudoquebrado'] = True
+        setflag('mensagem', f'{alvo}: ponto fraco identificado (+4 de dano).')
+    return timer(2*CICLO/5, 'Procurando ponto fraco...', efeito)
 
 #muda a distribuição de energia
 def energia(modo_energia): #or f['acoes'] <= 0
-    if not f['gameon']: return False
+    if not f['gameon'] or f['pendente']: return False
+    setflag('cor_mensagem', 'ciano')
     if modo_energia == f['modoativo']:
         setflag('mensagem', 'Esse modo de energia já está ativo.')
         return False
@@ -234,52 +304,73 @@ def energia(modo_energia): #or f['acoes'] <= 0
     #consumir_acao()
     return True
 
-#swtich do overclock
+#switch do overclock
 def flip():
-    if not f['escudomax']:
-        return False
+    if not partes['Gerador de Energia'] or f['pendente']: return False
     setflag('overclock', not f['overclock'])
     if not f['overclock']:
         setflag('riscoverclock', 0)
         setflag('mensagem_overclock', '')
+    atualizar_stats()
     return True
 
 #toda rodada, verifica a chance de o gerador fritar
 def atualizaroverclock():
-    if not f['overclock'] or not f['escudomax']: return False #verifica se o overclock tá ligado
+    if not f['overclock'] or not partes['Gerador de Energia']: return False
     setflag('riscoverclock', f['riscoverclock'] + 1)
     if rand() % 6 < min(f['riscoverclock'], 6):
-        setflag('escudomax_antigo', f['escudomax'])
-        setflag('escudomax', 0)
+        setflag('hp', max(0, f['hp']-partes['Gerador de Energia']))
+        partes['Gerador de Energia'] = 0
+        gravidade['Gerador de Energia'] = 3 #queima do gerador é dano pesado
         setflag('overclock', False)
         setflag('riscoverclock', 0)
+        atualizar_stats()
         return True
-    if f['riscoverclock'] == 1: setflag('mensagem_overclock', "Manter o overclock ligado por muito tempo pode fritar seu gerador!")
-    if f['riscoverclock'] in (2, 3): setflag('mensagem_overclock', "Gerador superaquecendo!")
-    atributo = cor('vermelho') | (curses.A_BOLD)
-    if f['riscoverclock'] > 3: setflag('mensagem_overclock', 'O gerador está praticamente incadencente! Ele vai estourar!')
+    if f['riscoverclock'] == 1: setflag('mensagem_overclock', 'Manter o overclock ligado pode fritar seu gerador!')
+    if f['riscoverclock'] in (2, 3): setflag('mensagem_overclock', 'Gerador superaquecendo!')
+    if f['riscoverclock'] > 3: setflag('mensagem_overclock', 'Gerador praticamente incandescente!')
     return False
 
 def consertar(avaria):
-    if not f['mensagem_conserto']:
-        setflag('mensagem', f"Consertando {avaria}")
-        setflag('mensagem_conserto', True)
-    if avaria == "overclock":
-        setflag('escudomax', f['escudomax_antigo'])
-        setflag('status_overclock', 0)
-        setflag('mensagem_overclock', '')
-        setflag('riscoverclock', 0)
-        timer(100)
-        setflag('mensagem_conserto', False)
-    setflag('mensagem', '')
+    if not f['gameon'] or f['pendente'] or avaria not in partes: return False
+    setflag('cor_mensagem', 'reparo')
+    if partes[avaria] == capacidades[avaria]:
+        setflag('mensagem', f'{avaria} já está íntegro.')
+        return False
+    base, divisor = {1: (2,10), 2: (3,6), 3: (5,4)}[gravidade[avaria]] #intensidade definida pelo dano, não pelo jogador
+    def efeito():
+        cura = base + f['autoreparo']
+        n = 2
+        while rand()%n == 0:
+            cura += base
+            n += 1
+        cura = min(cura, capacidades[avaria]-partes[avaria])
+        partes[avaria] += cura
+        if partes[avaria] == capacidades[avaria]: gravidade[avaria] = 0 #reparo completo
+        setflag('hp', min(60, f['hp']+cura))
+        if partes['Gerador de Energia']:
+            setflag('status_overclock', 0)
+            if not f['overclock']: setflag('mensagem_overclock', '')
+        atualizar_stats()
+        setflag('mensagem', f'{avaria}: +{cura} HP.')
+    return timer(CICLO/divisor, f'Consertando {avaria}...', efeito)
+
+def recarregar():
+    if not f['gameon'] or f['pendente']: return False
+    setflag('cor_mensagem', 'reparo')
+    if f['numaae'] == 8 and f['numtorpedos'] == 5: setflag('mensagem', 'Munição já carregada.'); return False
+    def efeito():
+        setflag('numaae', 8)
+        setflag('numtorpedos', 5)
+        setflag('mensagem', 'Armas recarregadas.')
+    return timer(3*CICLO/4, 'Recarregando...', efeito)
 
 #inventario
 inv = {}
 val = []
 def valor():
     val.clear()
-    for items in inv:
-        val.append(inv[items])
+    for items in inv: val.append(inv[items])
     return sum(val)
 
 def additem(nome, valor):
@@ -296,7 +387,7 @@ intro = []
 
 pag_0 = f'Você é um piloto em um sistema isolado. Sua tripulação não sobreviveu à viagem'
 pag_1 = f'Sua nave está em uma zona cercada de Piratas Espaciais. Eles não irão ceder até que sua nave esteja destruída'
-pag_2 = f'Um portal de transporte está disponível a 100 klicks de distancia. Alcance-o e você estará a salvo.'
+pag_2 = f'Um portal de transporte está disponível a 400 klicks de distancia. Alcance-o e você estará a salvo.'
 pag_3 = "Ou você pode simplesmente explodir todos eles :)"
 intro.append(pag_0); intro.append(pag_1); intro.append(pag_2); intro.append(pag_3)
 
@@ -314,7 +405,7 @@ BACK = object()   # close this level, return to parent
 @dataclass
 class opt:
     label:   str
-    submenu: List["opt"]   = field(default_factory=list)
+    submenu: List["opt"]   = field(default_factory=list) #lista fixa ou callback de geração das opções
     action:  Optional[Callable] = None   # (stdscr) → EXIT | BACK | None
     depth:   int = 0
 
@@ -322,28 +413,32 @@ class opt:
 
 #f"Ações restantes: {f['acoes']}"
 def status_nave():
-    escudo, vel, frontal, torpedo, reducao = MODOS[1]
+    escudo, vel, frontal, torpedo, reducao, reparo = MODOS[1]
     tiro_e, tiro_c = (max(1, dano+f['danofront']) for dano in danos['normal'])
     torp_e, torp_c = (max(1, dano+f['danotorp']) for dano in danos['torpedo'])
     valor_carga = valor()
     return ["STATUS DA NAVE",
-        f"Casco: {f['hp']}/80",
-        (f"Escudo: {f['escudo']}/{f['escudomax']}", 0, f['escudomax']-escudo*2),
+        f"Casco: {f['hp']}/60",
+        (f"Escudo: {f['escudo']}/{f['escudomax']}", 0, f['escudomax']-escudo),
         f"Overclock: {'Ligado' if f['overclock'] else 'Desligado'}",
         f"Rodada: {f['ciclos']}",
         (f"Desvio: {'Ativo' if f['desvio'] else 'Inativo'}", 'verde' if f['desvio'] else 0),
         (f"Energia: {nomes_modos[f['modoativo']]}", 'ciano'),
         (f"Velocidade: {f['velreal']}", 0, f['velreal']-(7+vel)),
         #(f"Tiro escudo: {tiro_e}", 0, tiro_e-max(1, danos['normal'][0]+frontal)),
-        (f"Dano AAE: {tiro_c}", 0, tiro_c-max(1, danos['normal'][1]+frontal)),
+        (f"Dano Torreta: {tiro_c}", 0, tiro_c-max(1, danos['normal'][1]+frontal)),
         (f"Dano Torpedo: {torp_e}", 0, torp_e-max(1, danos['torpedo'][0]+torpedo)),
         #(f"Torp. escudo: {torp_c}", 0, torp_c-max(1, danos['torpedo'][1]+torpedo)),
         (f"Redução dano: {f['reducao']}", 0, f['reducao']-reducao),
-        f"Distância: {99-f['posmapa']}",
+        f"Distância: {399-f['posmapa']}",
+        f"Torreta: {f['numaae']}/8 Torp: {f['numtorpedos']}/5",
+        (f"Autoreparo: {f['autoreparo']}", 0, f['autoreparo']-(2+reparo)),
         f"Valor de Carga: {valor_carga}"]
 
 def mostrar_status(stdscr, items, mostrar_delta=False):
     items = [(item, 0, 0) if not isinstance(item, tuple) else (*item, 0) if len(item) == 2 else item for item in items] #texto, cor, delta opcional
+    h,w = stdscr.getmaxyx()
+    if h < 29: items = [item for item in items if not item[0].startswith(('Rodada:', 'Autoreparo:', 'Valor de Carga:', 'Overclock:'))] #HUD compacto
     largura = max(len(text)+len(f" {delta:+d}" if mostrar_delta and delta else "") for text, _, delta in items)+2
     x = 1
     stdscr.addstr(1, x, "┌" + "─" * largura + "┐")
@@ -363,26 +458,41 @@ def mostrar_inimigos(stdscr, items):
     largura = max(len(text) for text in linhas)+2
     w = x-largura-3
     stdscr.addstr(1, w, "┌" + "─"*largura + "┐")
+    limite = max(1, (y-13)//2)*2+1
+    if len(linhas) > limite: linhas = linhas[:limite-1] + [f"+{(len(linhas)-limite+1)//2} inimigos"]
     for i, text in enumerate(linhas): 
-        atributo = cor("amarelo")|curses.A_BOLD if text.endswith(" *") else curses.A_BOLD if text.startswith("Inimigo") else 0
-        stdscr.addstr(2+i, w, "│ " + text.ljust(largura-2) + " │", atributo)
+        atributo = cor("marca")|curses.A_BOLD if text.endswith(" *") else curses.A_BOLD if text.startswith("Inimigo") else 0
+        stdscr.addstr(2+i, w, "│ " + " "*(largura-2) + " │")
+        stdscr.addstr(2+i, w+2, text, atributo)
     stdscr.addstr(2+len(linhas), w, "└" + "─"*largura + "┘")
 
 
-menu_inputs = [f"SETAS: Mover | ENTER: Selecionar | ESC: Voltar | DEL/F12: Sair | M: Mapa | I: Invetário | O: Overclock"]
+menu_inputs = ["SETAS: Mover | ENTER: OK | ESC: Voltar | DEL/F12: Sair | M/F2: Mapa | I/F3: Invent. | S: Status | O: Overclock | R: Recarga | C: Reparo | P: Marcar | E: Energia | D: Desviar | A: Acelerar"]
 def mostrar_inputs(stdscr, items):
     y, x = stdscr.getmaxyx()
-    stdscr.addstr(y-5, 1, items[0][:x-2])
-    stdscr.addstr(y-7, 1, f['mensagem'][:x-2], cor('ciano'))
-    stdscr.addstr(y-6, 1, f['mensagem_inimigos'][:x-2], cor('amarelo'))
-    stdscr.addstr(y-8, 1, f['mensagem_reforços'], cor_reforços())
-    stdscr.addstr(y-9, 1, f['mensagem_overclock'], cor_overclock())
-    stdscr.addstr(y-4, 1, barra_timer(), cor_timer())
-    
-#tempo de rodada, dá pra substituir o caracter depois
+    #Os atalhos ocupam até duas linhas, sem cortar comandos em terminais menores.
+    atalhos = items[0].split(' | ')
+    sep = ' | ' if len(items[0]) <= x-2 else '|'
+    if sep == '|': atalhos = [atalho.replace(': ', ':') for atalho in atalhos]
+    linha, row = '', y-2
+    for atalho in atalhos:
+        if linha and len(linha+sep+atalho) > x-2:
+            stdscr.addstr(row, 1, linha)
+            row += 1
+            linha = ''
+        linha += (sep if linha else '')+atalho
+    stdscr.addstr(row, 1, linha)
+    stdscr.addstr(y-9, 1, f['mensagem'][:x-2], cor(f['cor_mensagem']))
+    stdscr.addstr(y-7, 1, f['mensagem_autoreparo'][:x-2], cor('reparo'))
+    stdscr.addstr(y-8, 1, f['mensagem_inimigos'][:x-2], cor('amarelo'))
+    stdscr.addstr(y-10, 1, f['mensagem_reforços'][:x-2], cor_reforços())
+    stdscr.addstr(y-11, 1, f['mensagem_overclock'][:x-2], cor_overclock())
+    barra = barra_timer()
+    stdscr.addstr(y-6, 1, barra[:x-2], cor_timer())
+
+#tempo de rodada
 def barra_timer():
-    global time_elapsed
-    blocks = 64 - (time_elapsed - f['last_time'])//4
+    blocks = max(0, min(64, 64 - (time_elapsed - f['last_time'])//4))
     setflag('blocks', blocks)
     return "*"*blocks
 
@@ -401,25 +511,24 @@ def cor_overclock():
     if f['riscoverclock'] > 4: return atributo
     return 1
 
-def mostrar_mapa(stdscr, items): #mostra a representação da posição dos players
+def mostrar_mapa(stdscr, items):
     h, w = stdscr.getmaxyx()
     posicoes = Counter(i["posmapa"] for i in inimigos.values())
-    linha_atual = f['posmapa']//10
-    linhas = range(10) if f['mapaexpandido'] else (linha_atual,)
-    x = (w-22*3)#//2
-    stdscr.addstr(1, x, f'MAPA {linha_atual+1}/10 (M)')
-    for y, line in enumerate(linhas, 2):
-        if line != 10: stdscr.addstr(y, x, f'|{line+1} |')
-        elif line == 10: stdscr.addstr(y, x, f'|{line+1}|')
+    linha_atual = f['posmapa']//20
+    linhas = range(20) if f['mapaexpandido'] else (linha_atual,)
+    passo = 2 if w >= 112 or f['mapaexpandido'] else 1
+    x = (w-(4+20*passo))//2
+    stdscr.addstr(0, x, f'MAPA {linha_atual+1}/20 (M)')
+    for y, line in enumerate(linhas, 1):
+        stdscr.addstr(y, x, f'{line+1:2d}|')
         for i, text in enumerate(items[line]):
-            pos = line*10+i
+            pos = line*20+i
             atributo = cor(text) | (curses.A_BOLD if posicoes[pos] > 1 else 0)
-            if text in ('X','D') and posicoes[pos]: atributo |= curses.A_UNDERLINE #inimigo na mesma casa
-            stdscr.addstr(y, 1+ x+3+2*i, str(text + " |"), atributo)
-
+            if text in ('X','D') and posicoes[pos]: atributo |= curses.A_UNDERLINE
+            stdscr.addstr(y, x+3+passo*i, text, atributo)
 
 def cor(text):
-    cores = {"P": 1, "I": 2,"X": 3,"D": 4,"VERMELHO": 2,"VERDE": 4,"AMARELO": 5,"CIANO": 6}
+    cores = {"P": 1, "I": 2,"X": 3,"D": 4,"VERMELHO": 2,"VERDE": 4,"AMARELO": 5,"CIANO": 6, "TORRETA": 9, "TORPEDO": 10, "MARCA": 11, "REPARO": 12, "MOVIMENTO": 13}
     return curses.color_pair(text if isinstance(text, int) else cores.get(str(text).upper(), 0))
 
 def cor_reforços():
@@ -429,64 +538,92 @@ def cor_reforços():
 
 def mostrar_inventario(stdscr, items):
     h, w = stdscr.getmaxyx()
-    l, largura = 10, 10
-    if not f['inv_vis']: return
-    if f['inv_vis']:
-        for i, items in enumerate(inv):
-            g = 1 if i <9 else 0 
-            pad = " "*g
-            valor_inv = f"Valor: {inv[items]} créditos"
-            stdscr.addstr(i+1, w//5, "| " + f"{items}{pad}| {valor_inv}".rjust(len(valor_inv)) + " |")
-            largura = max(len("| " + f"{items}{pad}| {valor_inv.rjust(len(valor_inv))}" + "|"), l)
-            l = largura
-        stdscr.addstr(0, w//5, "┌" + "─"*(largura-1) + "┐")
-        stdscr.addstr(1+ len(inv), w//5, "└" + "─" * (largura-1) + "┘")
+    x = max(1, w//2-12)
+    y = 3
+    if not f['inv_vis']: return y
+    linhas = [f'{nome}: {valor} cr' for nome, valor in items.items()]
+    limite = max(0, h-16-(8 if f['avarias_vis'] else 0))
+    if limite < 1:
+        stdscr.addstr(y, x, f'Inventário: {len(items)} itens')
+        return y+1
+    if len(linhas) > limite:
+        linhas = linhas[:max(0,limite-1)] + [f'+{len(linhas)-max(0,limite-1)} itens'] if limite else []
+    largura = max(12, max((len(text) for text in linhas), default=0))
+    stdscr.addstr(y, x, '┌'+'─'*largura+'┐')
+    for i, text in enumerate(linhas): stdscr.addstr(y+1+i, x, '|'+text.ljust(largura)+'|')
+    y += len(linhas)+1
+    stdscr.addstr(y, x, '└'+'─'*largura+'┘')
+    return y+1
 
+def mostrar_avarias(stdscr, y):
+    if not f['avarias_vis']: return
+    h, w = stdscr.getmaxyx()
+    linhas = [f'{nome}: {hp}/{capacidades[nome]}' for nome,hp in partes.items()]
+    largura = max(len(text) for text in linhas)
+    x = max(1, w//2-largura//2-1)
+    y = min(y, h-19) #reserva as seis linhas
+    stdscr.addstr(y, x, '┌'+'─'*largura+'┐')
+    for i, (nome, text) in enumerate(zip(partes, linhas)):
+        stdscr.addstr(y+1+i, x, '|'+text.ljust(largura)+'|')
+        stdscr.addstr(y+1+i, x+1, text, cor('vermelho' if partes[nome] == 0 else 'amarelo' if partes[nome] < capacidades[nome] else 'verde'))
+    stdscr.addstr(y+7, x, '└'+'─'*largura+'┘')
 
-def draw_extras(stdscr, mostrar_delta=False): #desenha periféricos não interagíveis
+def draw_extras(stdscr, mostrar_delta=False):
+    h,w = stdscr.getmaxyx()
+    if f['mapaexpandido']: #mapa completo sem sobrepor os painéis
+        mostrar_mapa(stdscr, mapsplit())
+        stdscr.addstr(h-3, 1, f['mensagem'][:w-2], cor(f['cor_mensagem']))
+        stdscr.addstr(h-2, 1, barra_timer()[:w-2], cor_timer())
+        controles = 'M/F2: Voltar ao jogo | DEL/F12: Sair'
+        stdscr.addstr(h-1, 1, controles)
+        if f['mensagem_autoreparo']:
+            if h >= 25: stdscr.addstr(h-4, 1, f['mensagem_autoreparo'][:w-2], cor('reparo'))
+            else:
+                reparo = f['mensagem_autoreparo']
+                if len(reparo) > w-len(controles)-5: reparo = reparo.split(' | ')[0]
+                stdscr.addstr(h-1, len(controles)+4, reparo[:w-len(controles)-5], cor('reparo'))
+        return
     mostrar_status(stdscr, status_nave(), mostrar_delta)
     mostrar_inimigos(stdscr, inimigos)
     mostrar_inputs(stdscr, menu_inputs)
     mostrar_mapa(stdscr, mapsplit())
-    mostrar_inventario(stdscr, inv)
+    mostrar_avarias(stdscr, mostrar_inventario(stdscr, inv))
 
 def draw_extras_energia(stdscr):
     draw_extras(stdscr, True) #draw_extras com deltas de valor
 
 def draw_menu_horizontal(stdscr, items, selected, draw_extras=None):
-    global time_elapsed
     stdscr.erase()
-    h, w = stdscr.getmaxyx()
+    h,w = stdscr.getmaxyx()
     if draw_extras: draw_extras(stdscr)
-    gap = 2
-    espaçamento = 1
-    button_widths = [len(item.label) + (espaçamento * 2) for item in items]
-    x = 1
-    y = h - 4
-    for idx, item in enumerate(items):
-        bw   = button_widths[idx]
-        text = item.label.center(bw - 2)
-        stdscr.addstr(y + 1, x, "┌" + "─" * (bw - 2) + "┐")
-        if idx == selected: stdscr.attron(curses.color_pair(1))
-        stdscr.addstr(y + 2, x, "│" + text + "│")
-        if idx == selected: stdscr.attroff(curses.color_pair(1))
-        stdscr.addstr(y + 3, x, "└" + "─" * (bw - 2) + "┘")
-        x += bw + gap
+    if not f['mapaexpandido']:
+        x,y = 1,h-5
+        cores = {'Desviar': 'movimento', 'Torreta': 'torreta', 'Torpedo': 'torpedo', 'Marcar': 'marca', 'Energia': 'ciano', 'Acelerar': 'movimento', 'Reparo': 'reparo'}
+        for idx,item in enumerate(items):
+            bw = len(item.label)+2
+            if x+bw >= w: x,y = 1,y+3
+            stdscr.addstr(y, x, '┌'+'─'*(bw-2)+'┐')
+            stdscr.addstr(y+1, x, '│')
+            stdscr.addstr(y+1, x+1, item.label, curses.color_pair(1) if idx == selected else cor(cores.get(item.label, 0)))
+            stdscr.addstr(y+1, x+bw-1, '│')
+            stdscr.addstr(y+2, x, '└'+'─'*(bw-2)+'┘')
+            x += bw+1
+    stdscr.refresh()
 
 def draw_menu_vertical(stdscr, items, selected, draw_extras=None):
     stdscr.erase()
-    h, w = stdscr.getmaxyx()
+    h,w = stdscr.getmaxyx()
     if draw_extras: draw_extras(stdscr)
-    for idx, item in enumerate(items):
-        label = ("▶ " if item.submenu else "  ") + item.label
-        x = w // 2 - len(label) // 2
-        y = max(12, min(h // 2 - len(items) // 2, h-7-len(items))) + idx #abaixo do mapa
-        if idx == selected:
-            stdscr.attron(curses.color_pair(1))
-            stdscr.addstr(y, x, label)
-            stdscr.attroff(curses.color_pair(1))
-        else:
-            stdscr.addstr(y, x, label)
+    if not f['mapaexpandido']:
+        limite = max(1,h-15)
+        inicio = max(0, selected-limite+1)
+        visiveis = items[inicio:inicio+limite]
+        largura = min(w-4, max(len(item.label)+2 for item in visiveis))
+        x = (w-largura)//2
+        y = max(3, h-12-len(visiveis))
+        for idx,item in enumerate(visiveis, inicio):
+            label = ('▶ ' if item.submenu else '  ')+item.label
+            stdscr.addstr(y+idx-inicio, x, label[:largura].ljust(largura), curses.color_pair(1) if idx == selected else 0)
     stdscr.refresh()
 
 def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia): #roda em loop constantemente, atualiza o display
@@ -496,6 +633,8 @@ def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
     else:
         draw, anterior, proximo = draw_menu_vertical, curses.KEY_UP, curses.KEY_DOWN
     while f['gameon']:
+        processar_tempo() #ciclos e ações na thread principal
+        if not f['gameon']: break
         h,w = stdscr.getmaxyx()
         if h < 24 or w < 80: #evita escrever fora do terminal
             stdscr.erase()
@@ -504,7 +643,11 @@ def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
             if stdscr.getch() in (curses.KEY_DC, curses.KEY_F12): return escape_seq()
             continue
         draw(stdscr, items, current, draw_extras)
+        bloqueado = bool(f['pendente']) #registra o bloqueio antes de receber o input
         key = stdscr.getch()
+        if key in (curses.KEY_F12, curses.KEY_DC): return escape_seq()
+        if bloqueado: continue #descarta comandos durante a ação
+        if f['mapaexpandido'] and key not in (ord('m'), ord('M'), curses.KEY_F2): continue
         if key == anterior and current > 0: current -= 1
         elif key == proximo and current < len(items)-1: current += 1
         elif key in (curses.KEY_ENTER, 10, 13):
@@ -517,10 +660,16 @@ def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
                 if result is BACK or (result is True and layout == "vertical"): return BACK
         elif key in (ord("m"), ord("M"), curses.KEY_F2): setflag('mapaexpandido', not f['mapaexpandido'])
         elif key in (ord("i"), ord("I"), curses.KEY_F3): setflag('inv_vis', not f['inv_vis'])
-        elif key == 27 and layout == "vertical": return BACK
+        elif key in (27, ord("x"), ord("X")) and layout == "vertical": return BACK
         elif key == curses.KEY_F12 or key == curses.KEY_DC: return escape_seq()
         elif key in (ord("o"), ord("O")): flip()
-        elif key in (ord("c"), ord("C")): consertar('overclock') #placeholder até implementar função
+        elif key in (ord("s"), ord("S")): setflag('avarias_vis', not f['avarias_vis'])
+        elif key in (ord("r"), ord("R")): recarregar()
+        elif key in (ord("c"), ord("C")): run_menu(stdscr, listar_reparos(), draw_extras=draw_extras)
+        elif key in (ord("p"), ord("P")): run_menu(stdscr, listar_inimigos('ponto_fraco'), draw_extras=draw_extras)
+        elif key in (ord("e"), ord("E")): run_menu(stdscr, listar_energia(), draw_extras=draw_extras)
+        elif key in (ord("d"), ord("D")): desviar()
+        elif key in (ord("a"), ord("A")): acelerar()
         if not inimigos:
             setflag('gamewin', True)
             setflag('gameon', False)
@@ -535,50 +684,65 @@ def listar_inimigos(opçao):
         if opçao == 'ponto_fraco':
             lista.append(opt(nome, action=lambda s, alvo=nome: procurar_ponto_fraco(alvo)))
         else:
-            lista.append(opt(nome, action=lambda s, tipo=opçao, alvo=nome: atirar(stdscr, tipo, alvo)))
+            lista.append(opt(nome, action=lambda s, tipo=opçao, alvo=nome: atirar(tipo, alvo)))
     lista.append(opt("Voltar", action=lambda s: BACK))
     return lista
 
+menu_energia =        (opt("Distribuição Padrão", action=lambda s, modo_energia=1: energia(modo_energia)),
+        opt("Divergir Para Escudos", action=lambda s, modo_energia=2: energia(modo_energia)),
+        opt("Divergir Para Propulsores", action=lambda s, modo_energia=3: energia(modo_energia)),
+        opt("Divergir Para Torretas", action=lambda s, modo_energia=4: energia(modo_energia)),
+        opt("Voltar", action=lambda s: BACK))
+
+def listar_energia():
+    lista = []
+    for modo in menu_energia:
+        lista.append(modo)
+    return lista
+
+def listar_reparos():
+    lista = []
+    for nome in partes:
+        if partes[nome] < capacidades[nome]:
+            lista.append(opt(nome, action=lambda s, local=nome: consertar(local)))
+    lista.append(opt('Voltar', action=lambda s: BACK))
+    return lista
 
 danos = {'normal': (8,16), 'torpedo': (24,5)} #escudo, casco
-def atirar(stdscr, tipo, alvo): #or f['acoes'] <= 0
-    if not f['gameon'] or alvo not in inimigos: return False
-    inimigo = inimigos[alvo]
-    if tipo not in danos: return False
-    #timer
-    tempo = 255
-    t = tempo - f['ciclos']//3
-    setflag('mensagem', "Mirando...")
-    lambda s: draw_extras(stdscr)
-    timer(t//12)
-    #--
-    escudo = inimigo['escudo'] > 0
-    bonus = f['danofront'] if tipo == 'normal' else f['danotorp']
-    dano = max(1, danos[tipo][0 if escudo else 1] + bonus + 4*inimigo['marcado']) #mínimo de 1
-    parte = 'escudo' if escudo else 'hp'
-    dano = min(dano, inimigo[parte])
-    inimigo[parte] -= dano #o escudo absorve o tiro inteiro
-    msg = f"{alvo}: {dano} de dano no {'escudo' if escudo else 'casco'}."
-    if inimigo['hp'] == 0:
-        inimigos.pop(alvo)
-        msg += ' Destruído!'
-    setflag('mensagem', msg)
-    #consumir_acao()
-    return True
+def atirar(tipo, alvo):
+    if not f['gameon'] or f['pendente'] or alvo not in inimigos or tipo not in danos: return False
+    setflag('cor_mensagem', 'torreta' if tipo == 'normal' else 'torpedo')
+    municao = 'numaae' if tipo == 'normal' else 'numtorpedos'
+    if not f[municao]:
+        setflag('mensagem', 'Sem munição. Aperte R para recarregar.')
+        return False
+    def efeito():
+        if alvo not in inimigos: return
+        inimigo = inimigos[alvo]
+        escudo = inimigo['escudo'] > 0
+        bonus = f['danofront'] if tipo == 'normal' else f['danotorp']
+        dano = max(1, danos[tipo][0 if escudo else 1] + bonus + 4*inimigo['marcado'])
+        parte = 'escudo' if escudo else 'hp'
+        dano = min(dano, inimigo[parte])
+        inimigo[parte] -= dano
+        f[municao] -= 1
+        if escudo and not inimigo['escudo'] and inimigo['marcado']: inimigo['escudoquebrado'] = True
+        msg = f"{alvo}: {dano} de dano no {'escudo' if escudo else 'casco'}."
+        if inimigo['hp'] == 0:
+            inimigos.pop(alvo)
+            msg += ' Destruído!'
+        setflag('mensagem', msg)
+    return timer(CICLO/(15 if tipo == 'normal' else 12)+(10-partes['Torretas'])*CICLO/15, 'Mirando...', efeito)
 
 #menu tree
-#strings que determinam o menu de interagíveis
 MENU = [opt("Desviar", action=lambda s: desviar()),
-    opt("Atirar", submenu=lambda s, opçao='normal': listar_inimigos(s, opçao)),
+    opt("Torreta", submenu=lambda: listar_inimigos('normal')),
     opt("Torpedo", submenu=lambda: listar_inimigos('torpedo')),
-    opt("Ponto Fraco", submenu=lambda: listar_inimigos('ponto_fraco')),
-    opt("Abrir Painel de Utilitários", submenu=[
-        opt("Distribuição Padrão", action=lambda s: energia(1)),
-        opt("Divergir Para Escudos", action=lambda s: energia(2)),
-        opt("Divergir Para Propulsores", action=lambda s: energia(3)),
-        opt("Divergir Para Torretas", action=lambda s: energia(4)),
-        opt("Voltar", action=lambda s: BACK)])]
-    #opt("Consertar", action=lambda s: pass)
+    opt("Marcar", submenu=lambda: listar_inimigos('ponto_fraco')),
+    opt("Energia", submenu=lambda: listar_energia()),
+    opt("Acelerar", action=lambda s: acelerar()),
+    opt("Reparo", submenu=listar_reparos)]
+
 #roda toda rodada, determina chance de novos inimigos spawnarem
 def reforços():
         np = 1
@@ -586,60 +750,81 @@ def reforços():
         nm = [inimigos[inimigo]['tipo'] for inimigo in inimigos]
         if len(nm) < 4: np += 1.5
         ciclos = f['ciclos']
-        ra = (np+16)* f['ciclos']//len(inimigos)
+        ra = (np+16)* f['ciclos']//max(1,len(inimigos))
         odd_reforços = max(255 - ciclos - ra, 1)
         if f['temporeforços']: return f['reforços']
         setflag('reforços', 0)
         rb = 0
         for tentativas in range(1, ciclos):
             rc = rand()%max(odd_reforços - rb//3, 1)
-            qtd = np*(2 + tentativas)
+            qtd = max(1,int(np*(2 + tentativas)))
             if rc > rb + ra//16: 
                 continue
             setflag('reforços', min(f['reforços'] + 1, 9))
-            setflag('temporeforços', max((rand()%qtd) - f['ciclos']%f['reforços'] - ra - rb, 1))
+            setflag('temporeforços', max(int((rand()%qtd) - f['ciclos']%f['reforços'] - ra - rb), 3))
             rb += (1*np)
         setflag('mensagem_reforços', f'{f['reforços']} reforços chegando em {f['temporeforços']} rodadas!')
-        while f['reforços'] + len(inimigos) >= 20:
-            if f['reforços'] >1: setflag('reforços', f['reforços'] -1)
-            elif f['reforços'] ==0: setflag('reforços', 0)
+        setflag('reforços', min(f['reforços'], max(0,20-len(inimigos))))
         return f['reforços']
 
-for inimigo in inimigos.values():
-    print(inimigo['tipo'])
-#exit()
-
-def eor(): #processa end of round, toda a lógica que deve ser aplicada ao final de ciclo
-    if atualizaroverclock(): 
-        setflag('mensagem_overclock', 'Overclock fritou o gerador de escudos')
-        setflag('status_overclock', -1)
+def eor(): #processa fim do ciclo na thread principal
+    if not f['gameon']: return
     hp, escudo = f['hp'], f['escudo']
+    setflag('mensagem_autoreparo', '')
+    if atualizaroverclock():
+        setflag('mensagem_overclock', 'Overclock fritou o gerador de energia!')
+        setflag('status_overclock', -1)
     for inimigo in inimigos.values():
-        hitnave(inimigo['tipo'])
-        if f['hp'] == 0:
-            setflag('gameon', False)
-            break
-    msg = f"R{f['ciclos']}: inimigos causaram {hp-f['hp']} no casco e {escudo-f['escudo']} no escudo."
-    if f['hp'] > 0:
-        setflag('escudo', f['escudomax']) 
-        msg += ' Escudo regenerado.'
-        avançar_nave(f['velreal'])
-        avançar_inimigos()
-        if f['posmapa'] == 99:
-            setflag('gamewin', True)
-            setflag('gameon', False)
+        if f['hp'] <= 0: break
+        capacidade = inimigo['escudomax']
+        pode_regenerar = not (inimigo['marcado'] and (inimigo['escudoquebrado'] or not inimigo['escudo']))
+        if pode_regenerar and inimigo['escudo'] < capacidade and not inimigo['marcado'] and rand()%3 == 0:
+            inimigo['escudo'] = capacidade #recarrega em vez de disparar
         else:
-            setflag('ciclos', f['ciclos']+1)
-            #setflag('acoes', 3)
+            hitnave(inimigo['tipo'])
+            if pode_regenerar:
+                cura = (capacidade+3)//4 if inimigo['marcado'] else (capacidade+1)//2
+                inimigo['escudo'] = min(capacidade, inimigo['escudo']+cura)
+    msg = f"C{f['ciclos']}: {hp-f['hp']} dano casco, {max(0,escudo-f['escudo'])} escudo."
+    if f['hp'] <= 0:
+        setflag('gameon', False)
+        setflag('mensagem_inimigos', msg)
+        return
+    if partes['Gerador de Energia']:
+        setflag('escudo', f['escudomax'])
+        msg += ' Escudo regenerado.'
+        if not f['overclock']: setflag('mensagem_overclock', '')
+    for _ in range(15-partes['Armazém']):
+        if inv and rand()%15 == 0: inv.pop(tuple(inv)[rand()%len(inv)])
+    avançar_nave(f['velreal'])
+    avançar_inimigos()
+    if f['posmapa'] == 399:
+        setflag('gamewin', True)
+        setflag('gameon', False)
+    b = f['autoreparo'] #HP do casco é separado do HP dos componentes
+    hp_antes, partes_antes = f['hp'], sum(partes.values())
+    for local in partes:
+        partes[local] = min(capacidades[local], partes[local]+b)
+        if partes[local] == capacidades[local]: gravidade[local] = 0 #autoreparo completo
+    setflag('hp', min(60, f['hp']+b)) #casco cura b apenas uma vez
+    setflag('mensagem_autoreparo', f"Autoreparo: +{f['hp']-hp_antes} HP casco | +{sum(partes.values())-partes_antes} HP componentes")
     setflag('desvio', False)
+    setflag('aceleracao', 1)
+    setflag('manobra', 0)
+    if partes['Gerador de Energia'] and f['status_overclock'] == -1:
+        setflag('status_overclock', 0)
+        setflag('mensagem_overclock', 'Autoreparo reativou o gerador. Escudo volta no próximo ciclo.')
+    atualizar_stats()
     setflag('mensagem_inimigos', msg)
+    setflag('ciclos', f['ciclos']+1)
+    if not f['gameon']: return
 
     #reforços
     
     if len(inimigos) < 18: reforços()
 
     def tipo_reforço():
-        t = max(f['ciclos']//50, 5)
+        t = min(f['ciclos']//50, 5)
         if not (rand() % ((f['ciclos']%(6 - t))+1)): return "pesado"
         elif not (rand() % ((f['ciclos']%(7 -t))+1)): return "medio"
         return "leve"
@@ -655,36 +840,46 @@ def eor(): #processa end of round, toda a lógica que deve ser aplicada ao final
             refmsg = f'{f['reforços']} reforços chegando em {f['temporeforços']} rodadas!'
         setflag('mensagem_reforços', refmsg)
 
-def increment(stdscr): #thread que roda paralelamente constantemente, determina o timer dos ciclos
+def increment(): #thread do relógio, não altera jogo nem curses
     global time_elapsed
-    tciclo = 255
-    last_time = 0
-    #y,x = stdscr.getmaxyx()
-    def cycledecay():
-        n = f['ciclos']//100
-        if f['ciclos']%4+n == 0: f['decay'] = f['decay'] + n
-        return f['decay']
+    inicio = time.monotonic()
     while f['gameon']:
-        time_elapsed += 1
-        timer(1)
-        #if f['gamewin']: break
-        #stdscr.addstr(h-15, w//2, str(time_elapsed))
-        #stdscr.refresh()
-        if not f['gamestart'] and time_elapsed - last_time >= max(tciclo - cycledecay(), 10):
+        time_elapsed = int((time.monotonic()-inicio)*FPS)
+        time.sleep(1/FPS)
+
+def processar_tempo():
+    atual = time_elapsed #uma leitura do relógio para ordenar os eventos vencidos
+    while f['gameon']:
+        proximo = f['last_time']+CICLO
+        pendente = f['pendente']
+        evento = min(proximo, pendente[0]) if pendente else proximo
+        if evento > atual: break
+        setflag('evento_frame', evento)
+        for inimigo in inimigos.values():
+            if inimigo['marcado'] and inimigo['marcado_ate'] <= evento:
+                inimigo['marcado'] = False
+                inimigo['escudoquebrado'] = False
+        if pendente and pendente[0] <= proximo: #em caso de empate, a ação precede o ciclo
+            setflag('pendente', None)
+            pendente[1]() #conclui a ação
+        else:
+            setflag('last_time', proximo)
             eor()
-            last_time = time_elapsed
-            setflag('last_time', last_time)
-#setflag('hp', 999999)
+        if not inimigos and f['hp'] > 0:
+            setflag('gamewin', True)
+            setflag('gameon', False)
+    for inimigo in inimigos.values():
+        if inimigo['marcado'] and inimigo['marcado_ate'] <= atual:
+            inimigo['marcado'] = False
+            inimigo['escudoquebrado'] = False
 
 #entry point
 def main(stdscr): #ponto de entrada do curses, que desenha o display
-    thread = Thread(target=increment, args=[stdscr], daemon=True)
-    thread.start()
     curses.curs_set(0)
     curses.noecho()
     stdscr.keypad(True)
     curses.typeahead(-1)
-    #curses.set_escdelay(25)
+    #curses.set_escdelay(25) #desativado por compatibilidade com Windows
     curses.start_color()
     curses.use_default_colors()
     curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_WHITE)
@@ -695,16 +890,23 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
     curses.init_pair(6, curses.COLOR_CYAN, -1)
     curses.init_pair(7, 126 if curses.COLORS > 126 else curses.COLOR_RED, -1) #delta negativo
     curses.init_pair(8, 29 if curses.COLORS > 29 else curses.COLOR_GREEN, -1) #delta positivo
+    curses.init_pair(9, 117 if curses.COLORS > 117 else curses.COLOR_CYAN, -1) #torreta
+    curses.init_pair(10, 208 if curses.COLORS > 208 else curses.COLOR_YELLOW, -1) #torpedo
+    curses.init_pair(11, 177 if curses.COLORS > 177 else curses.COLOR_MAGENTA, -1) #marcação
+    curses.init_pair(12, 84 if curses.COLORS > 84 else curses.COLOR_GREEN, -1) #reparo
+    curses.init_pair(13, 220 if curses.COLORS > 220 else curses.COLOR_YELLOW, -1) #movimento
     global pagina
     while f['gamestart']:
         stdscr.erase()
         h,w = stdscr.getmaxyx()
         msg = intro[pagina]
-        stdscr.addstr(h//2, max(0,(w-len(intro[pagina]))//2), msg.center(len(max(intro))//2))
+        stdscr.addstr(h//2, max(0,(w-len(intro[pagina]))//2), msg[:max(0,w-1)])
         stdscr.refresh()
         stdscr.getch()
         pagina += 1
         if pagina > 3: setflag('gamestart', False)
+    thread = Thread(target=increment, daemon=True)
+    thread.start()
     stdscr.timeout(20)
     try: 
         run_menu(stdscr, MENU, layout="horizontal", draw_extras=draw_extras_energia)
@@ -715,21 +917,17 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
     if f['gamewin'] or f['hp'] <= 0:
         stdscr.erase()
         h,w = stdscr.getmaxyx()
+        setflag('mapaexpandido', False)
         if h >= 24 and w >= 80: draw_extras_energia(stdscr)
         win = f'Você conseguiu alcançar o portal! {valor()} créditos sobreviveram à viagem.'
         cabum = f'Você derrotou todos os piratas! {valor()} créditos sobreviveram à viagem.'
         msg = (win if inimigos else cabum) if f['gamewin'] else 'DERROTA! Sua nave foi destruída.'
         stdscr.addstr(h//2, max(0,(w-len(msg))//2), msg[:max(0,w-1)])
-        stdscr.addstr(h-2, 1, 'Pressione qualquer tecla para sair.'[:max(0,w-2)])
         stdscr.refresh()
-        stdscr.getch()
+        fim = time.monotonic()+10
+        stdscr.timeout(100)
+        while time.monotonic() < fim:
+            if stdscr.getch() in (curses.KEY_DC, curses.KEY_F12): break
 
-
-
-
-
-time_elapsed = 0
 if __name__ == '__main__':
     curses.wrapper(main)
-    print(time_elapsed%60)
-    timer(1)
