@@ -471,10 +471,10 @@ def cor_munição(tipo):
         if f['numaae'] == 1: return 31
     elif tipo == "torp":
         if f['numtorpedos'] == 5: return 3
-        if f['numtorpedos'] == 4: return 29
-        if f['numtorpedos'] == 3: return 30
-        if f['numtorpedos'] == 2: return 31
-        if f['numtorpedos'] == 1: return 32
+        if f['numtorpedos'] == 4: return 30
+        if f['numtorpedos'] == 3: return 29
+        if f['numtorpedos'] == 2: return 32
+        if f['numtorpedos'] == 1: return 31
 def status_nave():
     escudo, vel, frontal, torpedo, reducao, reparo = MODOS[1]
     tiro_e, tiro_c = (max(1, dano+f['danofront']) for dano in danos['normal'])
