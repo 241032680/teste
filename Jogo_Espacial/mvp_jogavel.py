@@ -879,7 +879,7 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
     curses.noecho()
     stdscr.keypad(True)
     curses.typeahead(-1)
-    #curses.set_escdelay(25) #desativado por compatibilidade com Windows
+    #curses.set_escdelay(25) #desativado pq Windows n roda
     curses.start_color()
     curses.use_default_colors()
     curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_WHITE)
