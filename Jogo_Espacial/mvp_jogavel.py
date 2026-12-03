@@ -426,6 +426,28 @@ def cor_casco():
     elif f['hp'] in range(40, 50): return 23
     return 24
 
+def cor_escudo():
+    if f['escudomax'] > 15: return 28
+    elif f['escudomax'] > 13: return 27
+    elif f['escudomax'] > 10 : return 26
+    elif f['escudomax'] <= 10: return 25
+
+def cor_tiro(tipo):
+    tipo = tipo.upper()
+    if tipo == 'TORP':
+        if not f['danotorp']: return 3
+        if f['danotorp'] == 7: return 29
+        if f['danotorp'] > 5: return 30 
+        if f['danotorp'] > 3: return 31
+        if f['danotorp'] > 1: return 32
+    elif tipo == 'TORRETA':
+        if not f['danofront']: return 3
+        if f['danofront'] == 7: return 29
+        if f['danofront'] > 5: return 30 
+        if f['danofront'] > 3: return 31
+        if f['danofront'] > 1: return 32
+
+
 def status_nave():
     escudo, vel, frontal, torpedo, reducao, reparo = MODOS[1]
     tiro_e, tiro_c = (max(1, dano+f['danofront']) for dano in danos['normal'])
@@ -433,15 +455,15 @@ def status_nave():
     valor_carga = valor()
     return ["STATUS DA NAVE",
         (f"Casco: {f['hp']}/60", cor_casco()),
-        (f"Escudo: {f['escudo']}/{f['escudomax']}", 'ciano'),
+        (f"Escudo: {f['escudo']}/{f['escudomax']}", cor_escudo(), f['escudomax']-escudo),
         (f"Overclock: {'Ligado' if f['overclock'] else 'Desligado'}", cor_overclock(menu=True)),
         f"Rodada: {f['ciclos']}",
         (f"Desvio: {'Ativo' if f['desvio'] else 'Inativo'}", 'verde' if f['desvio'] else 0),
         (f"Energia: {nomes_modos[f['modoativo']]}", 'ciano'),
-        (f"Velocidade: {f['velreal']}", 0, f['velreal']-(7+vel)),
+        (f"Velocidade: {f['velreal']}", 15 if f['cor_mensagem'] == 'acel' and not f['pendente'] else 0, f['velreal']-(7+vel)),
         #(f"Tiro escudo: {tiro_e}", 0, tiro_e-max(1, danos['normal'][0]+frontal)),
-        (f"Dano Torreta: {tiro_c}", 0, tiro_c-max(1, danos['normal'][1]+frontal)),
-        (f"Dano Torpedo: {torp_e}", 0, torp_e-max(1, danos['torpedo'][0]+torpedo)),
+        (f"Dano Torreta: {tiro_c}", cor_tiro('torreta'), tiro_c-max(1, danos['normal'][1]+frontal)),
+        (f"Dano Torpedo: {torp_e}", cor_tiro('torp'), torp_e-max(1, danos['torpedo'][0]+torpedo)),
         #(f"Torp. escudo: {torp_c}", 0, torp_c-max(1, danos['torpedo'][1]+torpedo)),
         (f"Redução dano: {f['reducao']}", 0, f['reducao']-reducao),
         f"Distância: {399-f['posmapa']}",
@@ -519,9 +541,10 @@ def cor_timer():
 def cor_overclock(menu=False):
     if menu:  
         if f['status_overclock'] == -1: return 16 #vermelho escuro
-        if not f['overclock']: return 0
-        if f['riscoverclock'] in (1, 2): return 2
-        if f['riscoverclock'] in (3, 4): return 5
+        #if not f['overclock']: return 0
+        if f['riscoverclock'] in (1, 2): return 5
+        if f['riscoverclock'] in (3, 4): return 2
+        if f['overclock']: return 3
         if f['riscoverclock'] > 4: return 4
         return 0
     atributo = cor("vermelho") | (curses.A_BOLD)
@@ -839,6 +862,8 @@ def eor(): #processa fim do ciclo na thread principal
     atualizar_stats()
     setflag('mensagem_inimigos', msg)
     setflag('ciclos', f['ciclos']+1)
+    if f['cor_mensagem'] == 'acel': setflag('cor_mensagem', 0); setflag('mensagem', '')
+    if f['cor_mensagem'] == 'reparo': setflag('mensagem', '')
     if not f['gameon']: return
 
     #reforços
@@ -918,7 +943,7 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
     curses.init_pair(12, 84 if curses.COLORS > 84 else curses.COLOR_GREEN, -1) #reparo
     curses.init_pair(13, 220 if curses.COLORS > 220 else curses.COLOR_YELLOW, -1) #movimento
     curses.init_pair(14, 228 if curses.COLORS > 228 else curses.COLOR_YELLOW, -1) #recarga
-    curses.init_pair(15, 87 if curses.COLORS > 87 else curses.COLOR_BLUE, -1) #aceleração
+    curses.init_pair(15, 155 if curses.COLORS > 155 else curses.COLOR_BLUE, -1) #aceleração
     curses.init_pair(16, 161 if curses.COLORS > 161 else curses.COLOR_RED, -1) #casco
     curses.init_pair(17, 197 if curses.COLORS > 197 else curses.COLOR_RED, -1) #casco
     curses.init_pair(18, 203 if curses.COLORS > 203 else curses.COLOR_RED, -1) #casco
@@ -928,6 +953,15 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
     curses.init_pair(22, 71 if curses.COLORS > 71 else curses.COLOR_GREEN, -1) #casco
     curses.init_pair(23, 29 if curses.COLORS > 29 else curses.COLOR_GREEN, -1) #casco
     curses.init_pair(24, 24 if curses.COLORS > 24 else curses.COLOR_GREEN, -1) #casco
+    curses.init_pair(25, 109 if curses.COLORS > 109 else curses.COLOR_CYAN, -1) #escudo
+    curses.init_pair(26, 110 if curses.COLORS > 110 else curses.COLOR_BLUE, -1) #escudo
+    curses.init_pair(27, 111 if curses.COLORS > 111 else curses.COLOR_BLUE, -1) #escudo
+    curses.init_pair(28, 105 if curses.COLORS > 105 else curses.COLOR_MAGENTA, -1) #escudo
+    curses.init_pair(29, 233 if curses.COLORS > 233 else curses.COLOR_GREEN, -1) #escudo
+    curses.init_pair(30, 61 if curses.COLORS > 61 else curses.COLOR_YELLOW, -1) #escudo
+    curses.init_pair(31, 131 if curses.COLORS > 131 else curses.COLOR_RED, -1) #escudo
+    curses.init_pair(32, 179 if curses.COLORS > 179 else curses.COLOR_BLACK, -1) #escudo
+    #233 #61 131 179
     global pagina
     while f['gamestart']:
         stdscr.erase()
