@@ -16,7 +16,7 @@ Clone o repositório:
 
 ```bash
 git clone https://github.com/241032680/teste/Jogo_Espacial.git
-cd teste
+cd Jogo_Espacial
 ```
 
 ### Linux
