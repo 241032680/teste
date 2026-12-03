@@ -426,6 +426,17 @@ def cor_casco():
     elif f['hp'] in range(40, 50): return 23
     return 24
 
+def cor_mapa():
+    if f['posmapa'] <= 5: return 16
+    elif f['posmapa'] in range (25, 50): return 17
+    elif f['posmapa'] in range(50, 75):return 18
+    elif f['posmapa'] in range(100, 150): return 19
+    elif f['posmapa'] in range(150, 200): return 20
+    elif f['posmapa'] in range(200, 250): return 21
+    elif f['posmapa'] in range (300, 350): return 22
+    elif f['posmapa'] in range(350, 375): return 23
+    elif f['posmapa'] > 375: return 24
+
 def cor_escudo():
     if f['escudomax'] > 15: return 28
     elif f['escudomax'] > 13: return 27
@@ -447,7 +458,23 @@ def cor_tiro(tipo):
         if f['danofront'] > 3: return 31
         if f['danofront'] > 1: return 32
 
-
+def cor_munição(tipo):
+    tipo = tipo.lower()
+    if tipo == "aae":
+        if f['numaae'] == 8: return 3
+        if f['numaae'] == 7: return 25
+        if f['numaae'] == 6: return 26
+        if f['numaae'] == 5: return 27
+        if f['numaae'] == 4: return 28
+        if f['numaae'] == 3: return 29
+        if f['numaae'] == 2: return 30
+        if f['numaae'] == 1: return 31
+    elif tipo == "torp":
+        if f['numtorpedos'] == 5: return 3
+        if f['numtorpedos'] == 4: return 29
+        if f['numtorpedos'] == 3: return 30
+        if f['numtorpedos'] == 2: return 31
+        if f['numtorpedos'] == 1: return 32
 def status_nave():
     escudo, vel, frontal, torpedo, reducao, reparo = MODOS[1]
     tiro_e, tiro_c = (max(1, dano+f['danofront']) for dano in danos['normal'])
@@ -466,8 +493,9 @@ def status_nave():
         (f"Dano Torpedo: {torp_e}", cor_tiro('torp'), torp_e-max(1, danos['torpedo'][0]+torpedo)),
         #(f"Torp. escudo: {torp_c}", 0, torp_c-max(1, danos['torpedo'][1]+torpedo)),
         (f"Redução dano: {f['reducao']}", 0, f['reducao']-reducao),
-        f"Distância: {399-f['posmapa']}",
-        f"Torreta: {f['numaae']}/8 Torp: {f['numtorpedos']}/5",
+        (f"Distância: {399-f['posmapa']}", cor_mapa()),
+        (f"Torreta: {f['numaae']}/8", cor_munição('aae')),
+        (f"Torp: {f['numtorpedos']}/5", cor_munição('torp')),
         (f"Autoreparo: {f['autoreparo']}", 0, f['autoreparo']-(2+reparo)),
         f"Valor de Carga: {valor_carga}"]
 
@@ -961,7 +989,6 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
     curses.init_pair(30, 61 if curses.COLORS > 61 else curses.COLOR_YELLOW, -1) #escudo
     curses.init_pair(31, 131 if curses.COLORS > 131 else curses.COLOR_RED, -1) #escudo
     curses.init_pair(32, 179 if curses.COLORS > 179 else curses.COLOR_BLACK, -1) #escudo
-    #233 #61 131 179
     global pagina
     while f['gamestart']:
         stdscr.erase()
