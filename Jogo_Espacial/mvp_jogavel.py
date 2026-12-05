@@ -85,6 +85,7 @@ setflag('cor_mensagem', 'ciano')
 setflag('mensagem_reforços', '')
 setflag('mensagem_overclock', '')
 setflag('mensagem_conserto', '')
+setflag('info_inimigos', '')
 setflag('modoativo', 1)
 setflag('velreal', 7)
 setflag('posmapa', 0)
@@ -109,6 +110,7 @@ setflag('manobra', 0)
 setflag('numaae', 8)
 setflag('numtorpedos', 5)
 setflag('autoreparo', 2)
+
 capacidades = {'Propulsor 1': 5, 'Propulsor 2': 5, 'Gerador de Energia': 20, 'Flaps': 5, 'Armazém': 15, 'Torretas': 10}
 partes = capacidades.copy() #HP dos componentes
 gravidade = dict.fromkeys(partes, 0) #0 íntegro, 1 leve, 2 médio, 3 pesado
@@ -475,27 +477,27 @@ def cor_munição(tipo):
         if f['numtorpedos'] == 3: return 29
         if f['numtorpedos'] == 2: return 32
         if f['numtorpedos'] == 1: return 31
+
 def status_nave():
     escudo, vel, frontal, torpedo, reducao, reparo = MODOS[1]
-    tiro_e, tiro_c = (max(1, dano+f['danofront']) for dano in danos['normal'])
+    tiro_e, tiro_c = (max(1, dano+f['danofront']) for dano in danos['torreta'])
     torp_e, torp_c = (max(1, dano+f['danotorp']) for dano in danos['torpedo'])
     valor_carga = valor()
     return ["STATUS DA NAVE",
         (f"Casco: {f['hp']}/60", cor_casco()),
         (f"Escudo: {f['escudo']}/{f['escudomax']}", cor_escudo(), f['escudomax']-escudo),
         (f"Overclock: {'Ligado' if f['overclock'] else 'Desligado'}", cor_overclock(menu=True)),
-        f"Rodada: {f['ciclos']}",
         (f"Desvio: {'Ativo' if f['desvio'] else 'Inativo'}", 'verde' if f['desvio'] else 0),
         (f"Energia: {nomes_modos[f['modoativo']]}", 'ciano'),
         (f"Velocidade: {f['velreal']}", 15 if f['cor_mensagem'] == 'acel' and not f['pendente'] else 0, f['velreal']-(7+vel)),
-        #(f"Tiro escudo: {tiro_e}", 0, tiro_e-max(1, danos['normal'][0]+frontal)),
-        (f"Dano Torreta: {tiro_c}", cor_tiro('torreta'), tiro_c-max(1, danos['normal'][1]+frontal)),
+        #(f"Tiro escudo: {tiro_e}", 0, tiro_e-max(1, danos['torreta'][0]+frontal)),
+        (f"Dano Torreta: {tiro_c}", cor_tiro('torreta'), tiro_c-max(1, danos['torreta'][1]+frontal)),
         (f"Dano Torpedo: {torp_e}", cor_tiro('torp'), torp_e-max(1, danos['torpedo'][0]+torpedo)),
         #(f"Torp. escudo: {torp_c}", 0, torp_c-max(1, danos['torpedo'][1]+torpedo)),
         (f"Redução dano: {f['reducao']}", 0, f['reducao']-reducao),
         (f"Distância: {399-f['posmapa']}", cor_mapa()),
-        (f"Torreta: {f['numaae']}/8", cor_munição('aae')),
-        (f"Torp: {f['numtorpedos']}/5", cor_munição('torp')),
+        (f"Munição Torr: {f['numaae']}/8", cor_munição('aae')),
+        (f"Munição Torp: {f['numtorpedos']}/5", cor_munição('torp')),
         (f"Autoreparo: {f['autoreparo']}", 0, f['autoreparo']-(2+reparo)),
         f"Valor de Carga: {valor_carga}"]
 
@@ -601,7 +603,8 @@ def mostrar_mapa(stdscr, items):
 
 def cor(text):
     cores = {"P": 1, "I": 2,"X": 3,"D": 4,"VERMELHO": 2,"VERDE": 4,"AMARELO": 5,"CIANO": 6, "TORRETA": 9, "TORPEDO": 10, "MARCA": 11, "REPARO": 12, "MOVIMENTO": 13, "RECARGA": 14, "ACEL": 15,}
-    return curses.color_pair(text if isinstance(text, int) else cores.get(str(text).upper(), 0))
+    return curses.color_pair(text if isinstance(text, int) else cores.get(str(text).upper(), -1))
+
 
 def cor_reforços():
     if f['temporeforços'] == 1: return cor('vermelho')
@@ -742,6 +745,9 @@ def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
         elif key in (ord("e"), ord("E")): run_menu(stdscr, listar_energia(), draw_extras=draw_extras)
         elif key in (ord("d"), ord("D")): desviar()
         elif key in (ord("a"), ord("A")): acelerar()
+        elif key in (ord("t"), ord("T")): run_menu(stdscr, listar_inimigos("torreta"), draw_extras=draw_extras)
+        elif key in (ord('y'), ord("Y")): run_menu(stdscr, listar_inimigos("torpedo"), draw_extras=draw_extras)
+        elif key in (ord('g'), ord("G")): setflag('autotiro', not f['autotiro'])
         if not inimigos:
             setflag('gamewin', True)
             setflag('gameon', False)
@@ -780,11 +786,11 @@ def listar_reparos():
     lista.append(opt('Voltar', action=lambda s: BACK))
     return lista
 
-danos = {'normal': (8,16), 'torpedo': (24,5)} #escudo, casco
+danos = {'torreta': (8,16), 'torpedo': (24,5)} #escudo, casco
 def atirar(tipo, alvo):
     if not f['gameon'] or f['pendente'] or alvo not in inimigos or tipo not in danos: return False
-    setflag('cor_mensagem', 'torreta' if tipo == 'normal' else 'torpedo')
-    municao = 'numaae' if tipo == 'normal' else 'numtorpedos'
+    setflag('cor_mensagem', 'torreta' if tipo == 'torreta' else 'torpedo')
+    municao = 'numaae' if tipo == 'torreta' else 'numtorpedos'
     if not f[municao]:
         setflag('mensagem', 'Sem munição. Aperte R para recarregar.')
         return False
@@ -792,7 +798,7 @@ def atirar(tipo, alvo):
         if alvo not in inimigos: return
         inimigo = inimigos[alvo]
         escudo = inimigo['escudo'] > 0
-        bonus = f['danofront'] if tipo == 'normal' else f['danotorp']
+        bonus = f['danofront'] if tipo == 'torreta' else f['danotorp']
         dano = max(1, danos[tipo][0 if escudo else 1] + bonus + 4*inimigo['marcado'])
         parte = 'escudo' if escudo else 'hp'
         dano = min(dano, inimigo[parte])
@@ -804,17 +810,19 @@ def atirar(tipo, alvo):
             inimigos.pop(alvo)
             msg += ' Destruído!'
         setflag('mensagem', msg)
-    return timer(CICLO/(15 if tipo == 'normal' else 12)+(10-partes['Torretas'])*CICLO/15, 'Mirando...', efeito)
+    return timer(CICLO/(15 if tipo == 'torreta' else 12)+(10-partes['Torretas'])*CICLO/15, 'Mirando...', efeito)
+
 
 #menu tree
 MENU = [opt("Desviar", action=lambda s: desviar()),
-    opt("Torreta", submenu=lambda: listar_inimigos('normal')),
+    opt("Torreta", submenu=lambda: listar_inimigos('torreta')),
     opt("Torpedo", submenu=lambda: listar_inimigos('torpedo')),
     opt("Procurar Ponto Fraco", submenu=lambda: listar_inimigos('ponto_fraco')),
     opt("Energia", submenu=lambda: listar_energia()),
     opt("Acelerar", action=lambda s: acelerar()),
     opt("Reparo", submenu=listar_reparos),
-    opt("Recarregar", action=lambda s: recarregar())]
+    opt("Recarregar", action=lambda s: recarregar()),
+    opt("Inventário", action=lambda s: setflag('inv_vis', not f['inv_vis']))]
 
 #roda toda rodada, determina chance de novos inimigos spawnarem
 def reforços():
@@ -850,10 +858,12 @@ def eor(): #processa fim do ciclo na thread principal
     for inimigo in inimigos.values():
         if f['hp'] <= 0: break
         capacidade = inimigo['escudomax']
+        #inimigo marcado e escudo quebrado: não regenera; inimigo sem escudo: não regenera
         pode_regenerar = not (inimigo['marcado'] and (inimigo['escudoquebrado'] or not inimigo['escudo']))
-        if pode_regenerar and inimigo['escudo'] < capacidade and not inimigo['marcado'] and rand()%3 == 0:
+        if pode_regenerar and inimigo['escudo'] < capacidade and not inimigo['marcado'] and rand()%3 == 0: 
+            #1/3 chance de regenerar 100% ao inves de atacar
             inimigo['escudo'] = capacidade #recarrega em vez de disparar
-        else:
+        else: #ataca e regenera 50% (25 se marcado)
             hitnave(inimigo['tipo'])
             if pode_regenerar:
                 cura = (capacidade+3)//4 if inimigo['marcado'] else (capacidade+1)//2
