@@ -81,6 +81,7 @@ setflag('desvio', False)
 setflag('mensagem', 'Escolha uma ação.')
 setflag('mensagem_inimigos', '')
 setflag('mensagem_autoreparo', '')
+setflag('mensagem_autotiro', '')
 setflag('cor_mensagem', 'ciano')
 setflag('mensagem_reforços', '')
 setflag('mensagem_overclock', '')
@@ -110,6 +111,7 @@ setflag('manobra', 0)
 setflag('numaae', 8)
 setflag('numtorpedos', 5)
 setflag('autoreparo', 2)
+setflag('autotiro', True)
 
 capacidades = {'Propulsor 1': 5, 'Propulsor 2': 5, 'Gerador de Energia': 20, 'Flaps': 5, 'Armazém': 15, 'Torretas': 10}
 partes = capacidades.copy() #HP dos componentes
@@ -130,12 +132,12 @@ def atualizar_stats(): #recalcula sem acumular penalidades
     torretas = 10 - partes['Torretas']
     gerador = partes['Gerador de Energia'] > 0
     setflag('escudomax', escudo + 5*int(f['overclock']) if gerador else 0)
-    setflag('escudo', min(f['escudo'], f['escudomax']))
+    setflag('escudo', min(f['escudo'], f['escudomax']) - int(f['autotiro']))
     v = max(0, 7+vel-prop//2)*f['aceleracao'] #soma as avarias dos propulsores antes de arredondar
-    setflag('velreal', int(v * (2 if f['overclock'] else 1) * (1 if gerador else 0.5)))
+    setflag('velreal', int(v * (2 if f['overclock'] else 1) * (1 if gerador else 0.5)) - int(f['autotiro']))
     setflag('danofront', frontal - torretas//2)
     setflag('danotorp', torpedo - torretas//2)
-    setflag('reducao', reducao + f['manobra'])
+    setflag('reducao', reducao + f['manobra'] - int(f['autotiro']))
     setflag('autoreparo', 2+reparo)
 
 #muda modo de energia
@@ -533,7 +535,7 @@ def mostrar_inimigos(stdscr, items):
     stdscr.addstr(2+len(linhas), w, "└" + "─"*largura + "┘")
 
 
-menu_inputs = ["SETAS: Mover | ENTER: OK | ESC: Voltar | DEL/F12: Sair | M/F2: Mapa | I/F3: Invent. | S: Status | O: Overclock | R: Recarga | C: Reparo | P: Marcar | E: Energia | D: Desviar | A: Acelerar | V: Vulnerabilidade"]
+menu_inputs = ["SETAS: Mover | ENTER: OK |ESC: Voltar| P: Som | DEL/F12: Sair| M: Mapa | I: Invent. | S: Status | O: Overclock | R: Recarga | C: Conserto | E: Energia | D: Desviar | A: Acelerar | V: Pr.Vuln. | G: Autotiro"]
 def mostrar_inputs(stdscr, items):
     y, x = stdscr.getmaxyx()
     #Os atalhos ocupam até duas linhas, sem cortar comandos em terminais menores.
@@ -548,11 +550,12 @@ def mostrar_inputs(stdscr, items):
             linha = ''
         linha += (sep if linha else '')+atalho
     stdscr.addstr(row, 1, linha)
-    stdscr.addstr(y-9, 1, f['mensagem'][:x-2], cor(f['cor_mensagem']))
+    stdscr.addstr(y-10, 1, f['mensagem'][:x-2], cor(f['cor_mensagem']))
     stdscr.addstr(y-7, 1, f['mensagem_autoreparo'][:x-2], cor('reparo'))
+    stdscr.addstr(y-12, 1, f['mensagem_autotiro'][:x-2], cor(33))
     stdscr.addstr(y-8, 1, f['mensagem_inimigos'][:x-2], cor('amarelo'))
-    stdscr.addstr(y-10, 1, f['mensagem_reforços'][:x-2], cor_reforços())
-    stdscr.addstr(y-11, 1, f['mensagem_overclock'][:x-2], cor_overclock())
+    stdscr.addstr(y-11, 1, f['mensagem_reforços'][:x-2], cor_reforços())
+    stdscr.addstr(y-12, 1, f['mensagem_overclock'][:x-2], cor_overclock())
     barra = barra_timer()
     stdscr.addstr(y-6, 1, barra[:x-2], cor_timer())
 
@@ -907,10 +910,21 @@ def eor(): #processa fim do ciclo na thread principal
     setflag('ciclos', f['ciclos']+1)
     if f['cor_mensagem'] == 'acel': setflag('cor_mensagem', 0); setflag('mensagem', '')
     if f['cor_mensagem'] == 'reparo': setflag('mensagem', '')
+    setflag('mensagem_autotiro', '')
+    if f['autotiro']: 
+        alvos = []
+        for inimigo in inimigos: alvos.append(inimigo)
+        alvotiro = rand()%len(alvos)
+        setflag('mensagem_autotiro', f'{alvos[alvotiro] }')
+        try: 
+            atirar('aae', alvos[alvotiro])
+            setflag('mensagem_autotiro', f'{alvos[alvotiro]} acertado pela torreta automática!')
+        except:
+            alvotiro = alvotiro -1; alvotiro = min(0, alvotiro)
+            setflag('mensagem_autotiro', 'Torreta automática falhou!')
     if not f['gameon']: return
 
-    #reforços
-    
+    #reforços    
     if len(inimigos) < 18: reforços()
 
     def tipo_reforço():
@@ -1004,6 +1018,7 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
     curses.init_pair(30, 61 if curses.COLORS > 61 else curses.COLOR_YELLOW, -1) #escudo
     curses.init_pair(31, 131 if curses.COLORS > 131 else curses.COLOR_RED, -1) #escudo
     curses.init_pair(32, 179 if curses.COLORS > 179 else curses.COLOR_BLACK, -1) #escudo
+    curses.init_pair(33, 191 if curses.COLORS > 191 else curses.COLOR_MAGENTA, -1) #autotiro
     global pagina
     while f['gamestart']:
         stdscr.erase()
