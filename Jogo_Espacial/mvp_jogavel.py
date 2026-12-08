@@ -603,7 +603,7 @@ def mostrar_mapa(stdscr, items):
 
 def cor(text):
     cores = {"P": 1, "I": 2,"X": 3,"D": 4,"VERMELHO": 2,"VERDE": 4,"AMARELO": 5,"CIANO": 6, "TORRETA": 9, "TORPEDO": 10, "MARCA": 11, "REPARO": 12, "MOVIMENTO": 13, "RECARGA": 14, "ACEL": 15,}
-    return curses.color_pair(text if isinstance(text, int) else cores.get(str(text).upper(), -1))
+    return curses.color_pair(text if isinstance(text, int) else cores.get(str(text).upper(), 0))
 
 
 def cor_reforços():
@@ -964,7 +964,7 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
     curses.noecho()
     stdscr.keypad(True)
     curses.typeahead(-1)
-    #curses.set_escdelay(25) #desativado pq Windows n roda
+    curses.set_escdelay(25) #desativado pq Windows n roda
     curses.start_color()
     curses.use_default_colors()
     curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_WHITE)
