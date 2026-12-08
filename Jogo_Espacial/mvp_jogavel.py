@@ -535,7 +535,7 @@ def mostrar_inimigos(stdscr, items):
     stdscr.addstr(2+len(linhas), w, "└" + "─"*largura + "┘")
 
 
-menu_inputs = ["SETAS: Mover | ENTER: OK |ESC: Voltar| P: Som | DEL/F12: Sair| M: Mapa | I: Invent. | S: Status | O: Overclock | R: Recarga | C: Conserto | E: Energia | D: Desviar | A: Acelerar | V: Pr.Vuln. | G: Autotiro"]
+menu_inputs = ["SETAS: Mover|ENTER: OK|ESC: Voltar|P: Som|DEL/F12: Sair|M: Mapa|I: Invent.|S: Status|O: Overclock|R: Recarga|C: Conserto|E: Energia|D: Desvio|A: Acel.|V: Vulnerabilidade|G: Autotiro"]
 def mostrar_inputs(stdscr, items):
     y, x = stdscr.getmaxyx()
     #Os atalhos ocupam até duas linhas, sem cortar comandos em terminais menores.
