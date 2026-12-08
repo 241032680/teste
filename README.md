@@ -15,8 +15,8 @@ Recomenda-se Python 3.12 e um terminal com suporte a cores e caracteres Unicode,
 Clone o repositório:
 
 ```bash
-git clone https://github.com/241032680/teste/Jogo_Espacial.git
-cd Jogo_Espacial
+git clone https://github.com/241032680/teste
+cd teste/Jogo_Espacial
 ```
 
 ### Linux
@@ -43,6 +43,7 @@ py mvp_jogavel.py
 | Setas | Navegar pelos menus |
 | Enter | Selecionar uma opção |
 | Esc | Voltar ao menu anterior |
+| Q | Termina / Reinicia Audio |
 | M / F2 | Expandir ou recolher o mapa |
 | I / F3 | Exibir ou ocultar o inventário |
 | S | Exibir ou ocultar o status dos componentes |
@@ -53,6 +54,7 @@ py mvp_jogavel.py
 | E | Alterar a distribuição de energia |
 | D | Desviar |
 | A | Acelerar |
+| V | Procura Ponto fraco em um inimigo |
 | Del / F12 | Encerrar o jogo |
 
 Os disparos de torreta e torpedo são selecionados pelo menu principal. A tela final permanece visível por 10 segundos, podendo ser encerrada antecipadamente com Del ou F12.

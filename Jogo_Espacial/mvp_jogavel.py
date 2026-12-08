@@ -533,7 +533,7 @@ def mostrar_inimigos(stdscr, items):
     stdscr.addstr(2+len(linhas), w, "└" + "─"*largura + "┘")
 
 
-menu_inputs = ["SETAS: Mover | ENTER: OK | ESC: Voltar | DEL/F12: Sair | M/F2: Mapa | I/F3: Invent. | S: Status | O: Overclock | R: Recarga | C: Reparo | P: Marcar | E: Energia | D: Desviar | A: Acelerar"]
+menu_inputs = ["SETAS: Mover | ENTER: OK | ESC: Voltar | DEL/F12: Sair | M/F2: Mapa | I/F3: Invent. | S: Status | O: Overclock | R: Recarga | C: Reparo | P: Marcar | E: Energia | D: Desviar | A: Acelerar | V: Vulnerabilidade"]
 def mostrar_inputs(stdscr, items):
     y, x = stdscr.getmaxyx()
     #Os atalhos ocupam até duas linhas, sem cortar comandos em terminais menores.
@@ -741,13 +741,18 @@ def run_menu(stdscr, items, layout="vertical", draw_extras=draw_extras_energia):
         elif key in (ord("s"), ord("S")): setflag('avarias_vis', not f['avarias_vis'])
         elif key in (ord("r"), ord("R")): recarregar()
         elif key in (ord("c"), ord("C")): run_menu(stdscr, listar_reparos(), draw_extras=draw_extras)
-        elif key in (ord("p"), ord("P")): run_menu(stdscr, listar_inimigos('ponto_fraco'), draw_extras=draw_extras)
+        elif key in (ord("v"), ord("V")): run_menu(stdscr, listar_inimigos('ponto_fraco'), draw_extras=draw_extras)
         elif key in (ord("e"), ord("E")): run_menu(stdscr, listar_energia(), draw_extras=draw_extras)
         elif key in (ord("d"), ord("D")): desviar()
         elif key in (ord("a"), ord("A")): acelerar()
         elif key in (ord("t"), ord("T")): run_menu(stdscr, listar_inimigos("torreta"), draw_extras=draw_extras)
         elif key in (ord('y'), ord("Y")): run_menu(stdscr, listar_inimigos("torpedo"), draw_extras=draw_extras)
         elif key in (ord('g'), ord("G")): setflag('autotiro', not f['autotiro'])
+        elif key in (ord('p'), ord("P")):
+            global audio 
+            setflag('audiotocando', not f['audiotocando']);
+            if not f['audiotocando']: parar_audio(audio)
+            elif f['audiotocando']: audio = tocar_audio(str(diretorio / 'Engines_Failing.wav')) 
         if not inimigos:
             setflag('gamewin', True)
             setflag('gameon', False)
@@ -1033,5 +1038,45 @@ def main(stdscr): #ponto de entrada do curses, que desenha o display
         while time.monotonic() < fim:
             if stdscr.getch() in (curses.KEY_DC, curses.KEY_F12): break
 
+import sys
+import subprocess
+from shutil import which
+
+if sys.platform == 'win32':
+    import winsound
+
+def tocar_audio(arquivo):
+    if sys.platform == 'win32':
+        winsound.PlaySound(arquivo, winsound.SND_FILENAME | winsound.SND_ASYNC)
+        return None
+
+    player = which('paplay') or which('pw-play') or which('aplay')
+    if player:
+        return subprocess.Popen([player, arquivo],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+    return None
+
+
+def parar_audio(audio):
+    if sys.platform == 'win32':
+        winsound.PlaySound(None, 0)
+    elif audio is not None and audio.poll() is None:
+        audio.terminate()
+        audio.wait()
+
+#informa o path do arquivo da musica independente do os
+from pathlib import Path
+diretorio = Path(__file__).resolve().parent
+print(diretorio)
+
 if __name__ == '__main__':
-    curses.wrapper(main)
+    audio = tocar_audio(str(diretorio / 'Engines_Failing.wav'))
+    setflag('audiotocando', True)
+    try:
+        curses.wrapper(main)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if f['audiotocando']: parar_audio(audio)
